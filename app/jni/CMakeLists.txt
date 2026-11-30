@@ -71,7 +71,9 @@ add_compile_options(
   "$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${CMAKE_BINARY_DIR}=.cxx>"
 )
 
-add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-mbranch-protection=standard>")
+if (TGX_BRANCH_PROTECTION)
+  add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-mbranch-protection=standard>")
+endif()
 
 add_link_options(
   "-Wl,--pack-dyn-relocs=android+relr"

@@ -293,7 +293,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
   }
 
   public void onNotificationChannelGroupReset (long accountUserId) {
-    if (tdlib.notifications().resetChannelCache(accountUserId)) {
+    if (context.resetChannelCache(accountUserId)) {
       rebuild();
     }
   }
@@ -331,7 +331,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
       long accountUserId = tdlib.myUserId(true);
       // Only channels made already: this makes none, e.g. when the data of an account that logs
       // out is dropped and its channels are deleted
-      TdlibNotificationChannelGroup channelGroup = tdlib.notifications().getExistingChannelCache();
+      TdlibNotificationChannelGroup channelGroup = context.getExistingChannelCache();
       if (accountUserId != 0 && channelGroup != null) {
         try {
           for (TdlibNotificationGroup group : this) {
@@ -362,7 +362,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
 
   public String findCommonChannelId (int category) throws TdlibNotificationChannelGroup.ChannelCreationFailureException {
     {
-      TdlibNotificationChannelGroup channelGroup = tdlib.notifications().getChannelCache();
+      TdlibNotificationChannelGroup channelGroup = context.getChannelCache();
       android.app.NotificationChannel channel = null;
       List<TdlibNotification> notifications = lastNotifications(category, true);
       if (notifications != null && !notifications.isEmpty()) {
@@ -539,7 +539,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
 
   public boolean needPreview (@NonNull TdlibNotificationGroup group) {
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
-    return allowNotificationPreview() && tdlib.notifications().isShowPreviewEnabled(
+    return allowNotificationPreview() && context.isShowPreviewEnabled(
       group.getChatId(),
       group.isMention()
     );
@@ -559,7 +559,7 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
 
   public boolean needContentPreview (@NonNull TdlibNotificationGroup group) {
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
-    return allowNotificationPreview() && tdlib.notifications().needContentPreview(
+    return allowNotificationPreview() && context.needContentPreview(
       group.getChatId(),
       group.isMention()
     );
@@ -643,9 +643,8 @@ public class TdlibNotificationHelper implements Iterable<TdlibNotificationGroup>
   }
 
   private boolean canNotify (long chatId) {
-    final TdlibNotificationManager notifications = tdlib.notifications();
     return tdlib.chatNotificationsEnabled(chatId) || (tdlib.isMultiChat(chatId) && !(
-      notifications.areMentionsDisabled(chatId) && notifications.arePinnedMessagesDisabled(chatId)
+      context.areMentionsDisabled(chatId) && context.arePinnedMessagesDisabled(chatId)
     ));
   }
 

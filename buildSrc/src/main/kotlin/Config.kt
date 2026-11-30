@@ -166,6 +166,7 @@ data class SdkVariant(
 ) {
   val jetpackMediaFlavor: String = "latest"
 
+  val usesBranchProtection: Boolean = minSdk >= 31
 }
 
 object Sdk {

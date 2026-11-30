@@ -7,6 +7,7 @@ Telegram X is an experimental Android client for [Telegram](https://telegram.org
 ## Build
 
 Prerequisites: Git with Git LFS, JDK 25, [rustup](https://rustup.rs), Android SDK and NDK.
+On Linux, install GCC to link Rust build scripts.
 Windows builds also require [MSYS2](https://www.msys2.org/) with the UCRT64 environment,
 Git LFS, Perl, Make and diffutils; set `msys2.dir` in `local.properties`.
 

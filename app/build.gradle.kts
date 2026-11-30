@@ -207,6 +207,31 @@ val patchOpusTask = tasks.register<PatchOpusTask>(
   dependsOn(validateGitSetupTask)
 }
 
+val patchFfmpegTask = tasks.register<PatchFfmpegTask>(
+  "patchFfmpeg"
+) {
+  group = "Setup"
+  description = "Creates a patched copy of FFmpeg"
+  inputDir.set(layout.projectDirectory.dir(
+    "jni/third_party/ffmpeg"
+  ))
+  inputSources.from(inputDir.asFileTree.matching {
+    exclude(".git")
+  })
+  patches.from(layout.projectDirectory.dir("jni/patches/ffmpeg").asFileTree.matching {
+    include("*.patch")
+  })
+  revision.set(providers.of(GitInformationSource::class) {
+    parameters.module = layout.projectDirectory.dir("jni/third_party/ffmpeg")
+  }.map {
+    it.commitHashLong
+  })
+  outputDir.set(layout.buildDirectory.dir(
+    "generated/tgx/ffmpeg-source"
+  ))
+  dependsOn(validateGitSetupTask)
+}
+
 val buildLibvpxTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
   globalAbiFilters.map { abiFilter ->
     Pair(Pair(sdkVariant.flavor, abiFilter), tasks.register<BuildLibvpxTask>(
@@ -280,16 +305,21 @@ val buildTlottieTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
       })
       sdkFlavor.set(sdkVariant.flavor)
       abi.set(abiFilter)
-      // Optimizations guided by the profile of drawing on a device of the ABI, see
-      // generateTlottieProfile
-      val profileFile = layout.projectDirectory.file("jni/tlottie/${abiFilter}.profdata")
+      // Branch protection builds core and alloc, and a build script of their dependencies is a
+      // program of the host, which Rust for Windows links only with Visual Studio
+      val isProtected = sdkVariant.usesBranchProtection && abiFilter == "arm64-v8a" &&
+        !hostTag.get().startsWith("windows")
+      branchProtection.set(isProtected)
+      val profileName = if (isProtected) "$abiFilter-protected" else abiFilter
+      val profileFile = layout.projectDirectory.file("jni/tlottie/${profileName}.profdata")
       if (profileFile.asFile.exists()) {
         profile.set(profileFile)
         profiles.set(layout.projectDirectory.file("jni/tlottie/profiles.properties"))
       }
-      // Output
+      // Output, shared by flavors with the same options
+      val buildFolder = if (isProtected) "protected" else "plain"
       buildDir.set(layout.buildDirectory.dir(
-        "generated/tgx/tlottie-build/${abiFilter}"
+        "generated/tgx/tlottie-build/${buildFolder}/${abiFilter}"
       ))
       outputDir.set(layout.buildDirectory.dir(
         "generated/tgx/tlottie/${sdkVariant.flavor}/${abiFilter}"
@@ -303,29 +333,6 @@ val buildTlottieTask = tasks.register("buildTlottie") {
   group = "Setup"
   description = "Builds tlottie for all flavors and abis (${buildTlottieTasks.size} total)"
   dependsOn(buildTlottieTasks.values)
-}
-
-// Profiles of drawing of tlottie, made by hand on a device of the ABI after updates of tlottie or
-// Rust, e.g. ANDROID_SERIAL=<device> ./gradlew ":app:generateTlottieProfile[arm64-v8a]"
-// -Ptlottie.samples=<folder with emoji, sticker and effect>.
-val tlottieSamples = providers.gradleProperty("tlottie.samples").map { File(it) }
-globalAbiFilters.forEach { abiFilter ->
-  tasks.register<GenerateTlottieProfileTask>("generateTlottieProfile[$abiFilter]") {
-    group = "Setup"
-    description = "Makes the profile of drawing of tlottie for $abiFilter on a connected device"
-    sdkDir.set(File(config.sdkDir))
-    ndkVersion.set(config.build.primaryNdkVersion)
-    hostTag.set(findHostTag())
-    rustDir.set(File(config.rustDir))
-    rustVersion.set(config.build.rustVersion)
-    abi.set(abiFilter)
-    inputDir.set(layout.projectDirectory.dir("jni/third_party/tlottie"))
-    runner.set(layout.projectDirectory.file("jni/tlottie/profile.c"))
-    samples.fileProvider(tlottieSamples)
-    profile.set(layout.projectDirectory.file("jni/tlottie/$abiFilter.profdata"))
-    profiles.set(layout.projectDirectory.file("jni/tlottie/profiles.properties"))
-    buildDir.set(layout.buildDirectory.dir("generated/tgx/tlottie-profile/$abiFilter"))
-  }
 }
 
 val buildFfmpegTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
@@ -342,12 +349,11 @@ val buildFfmpegTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
       ndkVersion.set(android.ndkVersion)
       hostTag.set(findHostTag())
       // Input
-      inputDir.set(layout.projectDirectory.dir(
-        "jni/third_party/ffmpeg"
-      ))
+      inputDir.set(patchFfmpegTask.flatMap {
+        it.outputDir
+      })
       inputSources.from(inputDir.asFileTree.matching {
         exclude(
-          ".git",
           "doc",
           "tests",
           "*.md"
@@ -643,6 +649,7 @@ android {
             "-DCMAKE_C_FLAGS=-D_LARGEFILE_SOURCE=1 ${flags.joinToString(" ")}",
             "-DCMAKE_CXX_FLAGS=-std=c++17 ${flags.joinToString(" ")}",
             "-DTGX_FLAVOR=${variant.flavor}",
+            "-DTGX_BRANCH_PROTECTION=${if (variant.usesBranchProtection) "ON" else "OFF"}",
             "-DTGX_ROOT_DIR=${project.isolated.rootProject.projectDirectory.asFile.absoluteFile.invariantSeparatorsPath}",
             "-DFFMPEG_LIBS=${Config.FFMPEG_LIBS.joinToString(";")}"
           )

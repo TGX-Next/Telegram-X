@@ -700,10 +700,6 @@ public class Intents {
     return intent.getLongExtra(KEY_CALL_BACK_TOKEN, 0) == callBackToken();
   }
 
-  public static void removeCallBackToken (Intent intent) {
-    intent.removeExtra(KEY_CALL_BACK_TOKEN);
-  }
-
   public static Intent valueOfPlayer (int accountId) {
     Intent intent = new Intent(UI.getContext(), MainActivity.class);
     secureIntent(intent, false);
@@ -729,7 +725,7 @@ public class Intents {
   public static Intent valueOfLocalChatId (int accountId, long localChatId, long specificMessageId) {
     Intent intent = new Intent(UI.getContext(), MainActivity.class);
     secureIntent(intent, true);
-    intent.setAction(Intents.ACTION_OPEN_CHAT + "." + accountId + "." + localChatId + "." + Math.random());
+    intent.setAction(Intents.ACTION_OPEN_CHAT + "." + accountId + "." + localChatId);
     intent.putExtra("account_id", accountId);
     intent.putExtra("local_id", localChatId);
     intent.putExtra("message_id", specificMessageId);
