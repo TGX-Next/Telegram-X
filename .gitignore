@@ -19,4 +19,8 @@ obj
 
 /tests
 
+/.impeccable/
+/DESIGN.md
+/PRODUCT.md
+
 libc++_shared.so
