@@ -23,7 +23,6 @@ import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Message;
 import android.util.Xml;
 
@@ -78,6 +77,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.StringUtils;
@@ -416,6 +416,9 @@ public final class TdlibFileGenerationManager {
       conversion.startsWith(GenerationInfo.TYPE_PHOTO_THUMB) ? GenerationInfo.TYPE_PHOTO_THUMB :
       conversion.startsWith(GenerationInfo.TYPE_VIDEO_THUMB) ? GenerationInfo.TYPE_VIDEO_THUMB :
       conversion.startsWith(GenerationInfo.TYPE_MUSIC_THUMB) ? GenerationInfo.TYPE_MUSIC_THUMB :
+      // region @MadeByLLM("sonnet-5.5", id = "pdf-thumbnails")
+      conversion.startsWith(GenerationInfo.TYPE_PDF_THUMB) ? GenerationInfo.TYPE_PDF_THUMB :
+      // endregion
       null;
     if (thumbPrefix != null) {
       String dataConversion = conversion.substring(thumbPrefix.length());
@@ -435,7 +438,10 @@ public final class TdlibFileGenerationManager {
       int type =
         thumbPrefix.equals(GenerationInfo.TYPE_PHOTO_THUMB) ? ThumbGenerationInfo.TYPE_PHOTO :
         thumbPrefix.equals(GenerationInfo.TYPE_VIDEO_THUMB) ? ThumbGenerationInfo.TYPE_VIDEO :
-        /*thumbPrefix.equals(GenerationInfo.TYPE_MUSIC_THUMB) ?*/ ThumbGenerationInfo.TYPE_MUSIC;
+        // region @MadeByLLM("sonnet-5.5", id = "pdf-thumbnails")
+        thumbPrefix.equals(GenerationInfo.TYPE_PDF_THUMB) ? ThumbGenerationInfo.TYPE_PDF :
+        // endregion
+        ThumbGenerationInfo.TYPE_MUSIC;
       ThumbGenerationInfo generationInfo = new ThumbGenerationInfo(generationId, originalPath, destinationPath, type, dataConversion);
       if (!dataConversion.isEmpty() && type == ThumbGenerationInfo.TYPE_VIDEO) {
         VideoGenerationInfo.parseConversion(generationInfo, dataConversion);
@@ -1232,6 +1238,11 @@ public final class TdlibFileGenerationManager {
         case ThumbGenerationInfo.TYPE_MUSIC:
           generateAudioThumb(info, originalPath, resolution);
           break;
+        // region @MadeByLLM("sonnet-5.5", id = "pdf-thumbnails")
+        case ThumbGenerationInfo.TYPE_PDF:
+          generatePdfThumb(info, originalPath, resolution);
+          break;
+        // endregion
         default:
           throw new IllegalArgumentException("type == " + info.getType());
       }
@@ -1332,6 +1343,28 @@ public final class TdlibFileGenerationManager {
     // bitmap = rotateBitmap(bitmap, outputRotation);
 
     compress(info, bitmap, 89, false);
+  }
+
+  @MadeByLLM(value = "gpt-6", id = "pr-1121-android13")
+  private void generatePdfThumb (
+    ThumbGenerationInfo info,
+    String originalPath,
+    int resolution
+  ) throws IOException {
+    if (resolution != SMALL_THUMB_RESOLUTION && resolution != BIG_THUMB_RESOLUTION) {
+      failGeneration(info, ERROR_BAD_INPUT, "Invalid PDF thumbnail resolution");
+      return;
+    }
+    Bitmap bitmap = PdfThumbnailRenderer.render(originalPath, info.conversion, resolution);
+    if (bitmap == null) {
+      failGeneration(info, ERROR_APP_FAILURE, "PDF has no pages");
+      return;
+    }
+    try {
+      compress(info, bitmap, 89, false);
+    } finally {
+      bitmap.recycle();
+    }
   }
 
   public static Bitmap rotateBitmap (Bitmap bitmap, int outputRotation) {
@@ -1588,9 +1621,16 @@ public final class TdlibFileGenerationManager {
               if (mimeType.startsWith("audio/") && originalConversion == null) {
                 return ThumbGenerationInfo.makeConversion(ThumbGenerationInfo.TYPE_MUSIC, null, resolution);
               }
-              if (mimeType.startsWith("application/pdf")) {
-                // TODO PDF
+              // region @MadeByLLM("gpt-6", id = "pr-1121-android13")
+              if (mimeType.equals("application/pdf") &&
+                (originalConversion == null || originalConversion.startsWith("content://"))) {
+                return ThumbGenerationInfo.makeConversion(
+                  ThumbGenerationInfo.TYPE_PDF,
+                  originalConversion,
+                  resolution
+                );
               }
+              // endregion
             }
             return null;
           });
@@ -1633,8 +1673,6 @@ public final class TdlibFileGenerationManager {
                 } finally {
                   U.closeRetriever(retriever);
                 }
-              } else if (mimeType.equals("application/pdf")) {
-                // TODO pdf
               }
             }
             document.thumbnail = newThumbnail(thumbnail, resolution, width, height);
