@@ -6777,6 +6777,9 @@ public class Settings {
   // Sync
 
   public long getPeriodicSyncFrequencySeconds () {
+    if (isReceivingPushMessages()) {
+      return TimeUnit.HOURS.toSeconds(1);
+    }
     // TODO
     return (TimeUnit.MINUTES.toSeconds(30));
   }
@@ -7416,6 +7419,13 @@ public class Settings {
 
   public int getLastReceivedPushMessageTtl () {
     return pmc.getInt(KEY_PUSH_LAST_TTL, 0);
+  }
+
+  public boolean isReceivingPushMessages () {
+    long receivedTime = getLastReceivedPushMessageReceivedTime();
+    long now = System.currentTimeMillis();
+    return receivedTime <= now && now - receivedTime < TimeUnit.DAYS.toMillis(1) &&
+      !TdlibManager.hasPushErrors();
   }
 
   public interface PushStatsListener {

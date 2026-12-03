@@ -19,17 +19,21 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.util.LruCache;
+import android.util.SparseArray;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.U;
+import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.AppContext;
 
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -80,6 +84,9 @@ public class ImageCache {
       CachedBitmap oldValue,
       CachedBitmap newValue
     ) {
+      if (evicted) {
+        forgetInstanceKey(key);
+      }
       recycleUnreferenced(key, oldValue.bitmap);
     }
   }
@@ -125,6 +132,31 @@ public class ImageCache {
     return counters;
   }
 
+  private final HashMap<String, Tdlib> instanceHolders = new HashMap<>();
+  private final SparseArray<HashSet<String>> instanceKeys = new SparseArray<>();
+
+  private void releaseInstance (String key) {
+    Tdlib tdlib = instanceHolders.remove(key);
+    if (tdlib != null) {
+      tdlib.decrementFileReferenceCount();
+    }
+  }
+
+  private void forgetInstanceKey (String key) {
+    synchronized (counters) {
+      if (counters.containsKey(key)) {
+        return;
+      }
+      for (int i = 0; i < instanceKeys.size(); i++) {
+        if (instanceKeys.valueAt(i).remove(key)) {
+          rotations.remove(key);
+          references.remove(key);
+          return;
+        }
+      }
+    }
+  }
+
   public void addReference (ImageFile file, Bitmap bitmap) {
     if (file != null && bitmap != null) {
       synchronized (counters) {
@@ -134,6 +166,11 @@ public class ImageCache {
           count.incrementAndGet();
         } else {
           counters.put(key, count = new AtomicInteger(1));
+          Tdlib tdlib = file.isKeyOfInstance() ? file.tdlib() : null;
+          if (tdlib != null) {
+            instanceHolders.put(key, tdlib);
+            tdlib.incrementFileReferenceCount();
+          }
         }
         if (Log.isEnabled(Log.TAG_IMAGE_LOADER)) {
           Log.v(Log.TAG_IMAGE_LOADER, "#%s: reference++: %d", key, count.get());
@@ -161,7 +198,9 @@ public class ImageCache {
           }
           if (result == 0) {
             counters.remove(key);
+            releaseInstance(key);
             if (!hasInMemcache(key)) {
+              forgetInstanceKey(key);
               recycleUnreferenced(key, bitmap);
             }
             if (ALLOW_REFERENCES) {
@@ -183,15 +222,23 @@ public class ImageCache {
 
   public void putBitmap (ImageFile file, Bitmap bitmap) {
     final String key = file.toString();
-    memcache.put(key, new CachedBitmap(bitmap));
-    if (file.getRotation() != 0) {
-      rotations.put(key, file.getRotation());
-    }
-    if (ALLOW_REFERENCES) {
-      synchronized (counters) {
+    synchronized (counters) {
+      if (file.getRotation() != 0) {
+        rotations.put(key, file.getRotation());
+      }
+      if (ALLOW_REFERENCES) {
         references.put(key, new WeakReference<>(bitmap));
       }
+      if (file.isKeyOfInstance()) {
+        HashSet<String> keys = instanceKeys.get(file.accountId());
+        if (keys == null) {
+          keys = new HashSet<>();
+          instanceKeys.put(file.accountId(), keys);
+        }
+        keys.add(key);
+      }
     }
+    memcache.put(key, new CachedBitmap(bitmap));
   }
 
   public Bitmap getBitmap (ImageFile file) {
@@ -228,6 +275,10 @@ public class ImageCache {
     synchronized (counters) {
       if (withMemcache) {
         counters.clear();
+        for (Tdlib tdlib : instanceHolders.values()) {
+          tdlib.decrementFileReferenceCount();
+        }
+        instanceHolders.clear();
       }
     }
     if (withMemcache) {
@@ -247,6 +298,19 @@ public class ImageCache {
       for (String key : snapshot) {
         if (key.startsWith(prefix)) {
           memcache.remove(key);
+        }
+      }
+      HashSet<String> keys = instanceKeys.get(accountId);
+      if (keys != null) {
+        Iterator<String> iterator = keys.iterator();
+        while (iterator.hasNext()) {
+          String key = iterator.next();
+          memcache.remove(key);
+          rotations.remove(key);
+          if (!counters.containsKey(key)) {
+            iterator.remove();
+            references.remove(key);
+          }
         }
       }
     }

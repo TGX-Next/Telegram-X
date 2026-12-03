@@ -1,8 +1,8 @@
 [versions]
 android-gradle-plugin = "9.5.3"
 
-kotlin = "2.4.21"
-ksp = "2.3.13"
+kotlin = "2.5.0"
+ksp = "2.3.14"
 desugaring = "2.1.5"
 
 jgit = "7.8.1.202611041320-r"
@@ -11,13 +11,13 @@ kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 
 androidx-annotation = "1.11.0"
-androidx-biometric = "1.1.0"
+androidx-biometric = "1.4.0"
 androidx-collection = "1.7.0"
 androidx-interpolator = "1.0.0"
 
 google-zxing = "3.5.4"
 
-google-services-plugin = "4.5.0"
+google-services-plugin = "4.6.0"
 
 
 shortcutbadger = "1.1.22"
@@ -28,11 +28,11 @@ subsampling-scale-image-view = "3.10.0"
 #noinspection NewerVersionAvailable
 mp4parser-isoparser = "1.0.6" # Do not upgrade.
 
-annotations-checkerframework = "4.4.0"
+annotations-checkerframework = "4.5.0"
 annotations-errorprone = "2.53.0"
 annotations-j2objc = "3.1"
 annotations-jsr305 = "3.0.2"
-annotations-kotlin = "2.4.21"
+annotations-kotlin = "2.5.0"
 
 androidx-baselineprofile = "1.5.0"
 androidx-profileinstaller = "1.4.1"

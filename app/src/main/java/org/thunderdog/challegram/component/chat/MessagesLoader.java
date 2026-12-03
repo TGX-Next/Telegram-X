@@ -655,6 +655,11 @@ public class MessagesLoader implements Client.ResultHandler {
     }
   }
 
+  public void destroy () {
+    reuse();
+    recycleMessageViewer();
+  }
+
   public void loadPreviewMessages () {
     reuse();
 

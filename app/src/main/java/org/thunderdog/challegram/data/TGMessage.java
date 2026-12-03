@@ -10195,7 +10195,8 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   public boolean isTranslatable () {
-    return !Td.isEmpty(textToTranslate) && (flags & FLAG_UNSUPPORTED) == 0 && !Settings.instance().isNotTranslatableLanguage(textToTranslateOriginalLanguage);
+    return !isSecretChat() && !Td.isEmpty(textToTranslate) && (flags & FLAG_UNSUPPORTED) == 0 &&
+      !Settings.instance().isNotTranslatableLanguage(textToTranslateOriginalLanguage);
   }
 
   @Override
@@ -10636,8 +10637,8 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       tdlib.topics().findAndObserve(forumTopicKey, this);
       if (isDestroyed) {
         tdlib.topics().stopObserving(forumTopicKey, this);
-      // endregion
       }
+      // endregion
     }
   }
 

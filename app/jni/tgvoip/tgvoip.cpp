@@ -23,7 +23,8 @@
 #include <rtc_base/ssl_adapter.h>
 #include <webrtc/media/base/media_constants.h>
 
-#include <tgcalls/InstanceImpl.h>
+#include <api/environment/environment_factory.h>
+#include <sdk/android/native_api/audio_device_module/audio_device_android.h>
 #include <tgcalls/v2/InstanceV2Impl.h>
 #include <tgcalls/v2/InstanceV2ReferenceImpl.h>
 
@@ -129,9 +130,7 @@ namespace tgcalls {
 #define REGISTER(impl) if (!Register<impl>()) { \
       jni::throw_new(env, #impl" could not be registered", jni_class::IllegalStateException(env)); \
     }
-    // "2.7.7", "5.0.0"
-    REGISTER(InstanceImpl)
-    // "7.0.0", "8.0.0", "9.0.0"
+    // "7.0.0", "8.0.0", "9.0.0", "12.0.0", "13.0.0"
     REGISTER(InstanceV2Impl)
     // "10.0.0", "11.0.0"
     REGISTER(InstanceV2ReferenceImpl)
@@ -155,7 +154,7 @@ namespace tgcalls {
       return false;
     }
 
-    rtc::InitializeSSL();
+    webrtc::InitializeSSL();
     if (env->ExceptionCheck()) {
       return false;
     }
@@ -433,7 +432,27 @@ JNI_FUNC(jstring, toHexString, jbyteArray jArray) {
 JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
          jstring jVersion,
          jobject jConfiguration,
-         jobject jOptions) {
+         jobject jOptions,
+         jbyteArray jOpusDnnWeights) {
+
+  std::shared_ptr<std::vector<uint8_t>> opusDnnWeights;
+  if (jOpusDnnWeights != nullptr) {
+    constexpr jsize maxOpusDnnWeightsBytes = 16 * 1024 * 1024;
+    const jsize size = env->GetArrayLength(jOpusDnnWeights);
+    if (env->ExceptionCheck()) {
+      return 0;
+    }
+    if (size <= 0 || size > maxOpusDnnWeightsBytes) {
+      jni::throw_new(env, "Invalid Opus DNN weights size", jni_class::IllegalArgumentException(env));
+      return 0;
+    }
+    opusDnnWeights = std::make_shared<std::vector<uint8_t>>(size);
+    env->GetByteArrayRegion(jOpusDnnWeights, 0, size,
+                           reinterpret_cast<jbyte *>(opusDnnWeights->data()));
+    if (env->ExceptionCheck()) {
+      return 0;
+    }
+  }
 
   if (!tgcalls::initialize(env)) {
     return 0;
@@ -655,6 +674,14 @@ JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
           env->DeleteLocalRef(jBuffer);
         }
       });
+    },
+    .createAudioDeviceModule = [](webrtc::TaskQueueFactory *taskQueueFactory) {
+      webrtc::EnvironmentFactory environmentFactory;
+      environmentFactory.Set(taskQueueFactory);
+      return webrtc::CreateAndroidAudioDeviceModule(
+        environmentFactory.Create(),
+        webrtc::AudioDeviceModule::kPlatformDefaultAudio
+      );
     }
   };
 
@@ -669,6 +696,8 @@ JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
     descriptor.proxy->password = jni::from_jstring(env, proxy.getString("password"));
     env->DeleteLocalRef(jProxy);
   }
+
+  descriptor.opusDnnWeights = std::move(opusDnnWeights);
 
   readPersistentState(persistentStateFilePath.c_str(), descriptor.persistentState);
 

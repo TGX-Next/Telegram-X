@@ -1543,6 +1543,17 @@ public class TdlibUi extends Handler {
     c.show();
   }
 
+  public void shareQuote (TdlibDelegate context, String text) {
+    shareQuote(context, text, 0);
+  }
+
+  public void shareQuote (TdlibDelegate context, String text, int quoteStart) {
+    TdApi.FormattedText quote = TD.toExpandableQuoteWithCode(text, quoteStart);
+    ShareController c = new ShareController(context.context(), context.tdlib());
+    c.setArguments(new ShareController.Args(quote).setExport(TD.toCopyText(quote)));
+    c.show();
+  }
+
   // Picker users
 
   private void addToGroup (final TdlibDelegate context, long userId) {
@@ -3578,7 +3589,8 @@ public class TdlibUi extends Handler {
       return;
     }
 
-    final boolean isFromSecretChat = options != null && options.sourceMessage != null && ChatId.isSecret(options.sourceMessage.getChatId());
+    final boolean isFromSecretChat = options != null && options.messageId != null &&
+      ChatId.isSecret(options.messageId.getChatId());
 
     final int instantViewMode;
     final int embedViewMode;

@@ -204,32 +204,20 @@ val patchOpusTask = tasks.register<PatchOpusTask>(
   outputDir.set(layout.buildDirectory.dir(
     "generated/tgx/opus"
   ))
+  modelCacheDir.set(gradle.gradleUserHomeDir.resolve("caches/tgx/opus"))
   dependsOn(validateGitSetupTask)
 }
 
-val patchFfmpegTask = tasks.register<PatchFfmpegTask>(
-  "patchFfmpeg"
+val generateOpusDnnWeightsTask = tasks.register<GenerateOpusDnnWeightsTask>(
+  "generateOpusDnnWeights"
 ) {
   group = "Setup"
-  description = "Creates a patched copy of FFmpeg"
-  inputDir.set(layout.projectDirectory.dir(
-    "jni/third_party/ffmpeg"
-  ))
-  inputSources.from(inputDir.asFileTree.matching {
-    exclude(".git")
-  })
-  patches.from(layout.projectDirectory.dir("jni/patches/ffmpeg").asFileTree.matching {
-    include("*.patch")
-  })
-  revision.set(providers.of(GitInformationSource::class) {
-    parameters.module = layout.projectDirectory.dir("jni/third_party/ffmpeg")
-  }.map {
-    it.commitHashLong
-  })
+  description = "Generates the weights of DRED and deep PLC of opus for calls"
+  msys2Dir.set(msys2Directory(config.msys2Dir))
+  opusDir.set(patchOpusTask.flatMap { it.outputDir })
   outputDir.set(layout.buildDirectory.dir(
-    "generated/tgx/ffmpeg-source"
+    "generated/tgx/opus-dnn-weights"
   ))
-  dependsOn(validateGitSetupTask)
 }
 
 val buildLibvpxTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
@@ -349,11 +337,12 @@ val buildFfmpegTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
       ndkVersion.set(android.ndkVersion)
       hostTag.set(findHostTag())
       // Input
-      inputDir.set(patchFfmpegTask.flatMap {
-        it.outputDir
-      })
+      inputDir.set(layout.projectDirectory.dir(
+        "jni/third_party/ffmpeg"
+      ))
       inputSources.from(inputDir.asFileTree.matching {
         exclude(
+          ".git",
           "doc",
           "tests",
           "*.md"
@@ -478,6 +467,8 @@ android {
     buildConfigString("LANGUAGE_PACK", Telegram.LANGUAGE_PACK)
 
     buildConfigString("THEME_FILE_EXTENSION", App.THEME_EXTENSION)
+
+    buildConfigString("OPUS_DNN_WEIGHTS_ASSET", Config.OPUS_DNN_WEIGHTS_ASSET)
 
     // Migrated from abi flavors
 
@@ -823,6 +814,9 @@ android {
           generateEmojiSetsTask, GenerateEmojiSetsTask::kotlinOutputDir
         )
       }
+      variant.sources.assets?.addGeneratedSourceDirectory(
+        generateOpusDnnWeightsTask, GenerateOpusDnnWeightsTask::outputDir
+      )
 
     }
 

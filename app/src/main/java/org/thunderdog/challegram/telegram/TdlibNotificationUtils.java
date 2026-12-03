@@ -195,7 +195,7 @@ public class TdlibNotificationUtils {
         }
 
         U.recycle(c);
-        bitmap = cacheIcon(tdlib, chatId, key, createdBitmap);
+        bitmap = cacheIcon(tdlib, chatId, key, false, createdBitmap);
       } catch (Throwable t) {
         Log.e(Log.TAG_FCM, "Cannot build large icon", t);
       }
@@ -226,10 +226,16 @@ public class TdlibNotificationUtils {
     final @ThemeId int themeId = tdlib.settings().globalTheme();
     final int color = Theme.toColorInt(accentColor.getPrimaryComplexColor(), themeId);
     final int lettersColor = Theme.toColorInt(accentColor.getPrimaryContentComplexColor(), themeId);
-    final String key = fileLoaded ?
-      "avatar_" + rawFile.remote.uniqueId + "_" + size + "_" + color :
-      "letters_" + letters.text + "_" + letters.needFakeBold + "_" + size + "_" + color + "_" +
-        lettersColor;
+    final String key;
+    boolean isKeyOfInstance = false;
+    if (fileLoaded) {
+      StringBuilder b = new StringBuilder("avatar_");
+      isKeyOfInstance = TD.appendFileKey(b, rawFile);
+      key = b.append('_').append(size).append('_').append(color).toString();
+    } else {
+      key = "letters_" + letters.text + "_" + letters.needFakeBold + "_" + size + "_" + color +
+        "_" + lettersColor;
+    }
     Bitmap bitmap = cachedIcon(tdlib, chatId, key);
     if (bitmap != null) {
       return bitmap;
@@ -303,7 +309,7 @@ public class TdlibNotificationUtils {
         U.recycle(c);
         // An avatar that wasn't decoded isn't kept: it may decode next time
         bitmap = fileLoaded && avatarBitmap == null ? createdBitmap :
-          cacheIcon(tdlib, chatId, key, createdBitmap);
+          cacheIcon(tdlib, chatId, key, isKeyOfInstance, createdBitmap);
       } catch (Throwable t) {
         Log.e(Log.TAG_FCM, "Cannot build large icon", t);
       }
@@ -318,11 +324,18 @@ public class TdlibNotificationUtils {
       tdlib.context().notificationIcons().get(tdlib.id(), chatId, key) : null;
   }
 
-  private static Bitmap cacheIcon (Tdlib tdlib, long chatId, String key, Bitmap createdBitmap) {
+  private static Bitmap cacheIcon (
+    Tdlib tdlib,
+    long chatId,
+    String key,
+    boolean isKeyOfInstance,
+    Bitmap createdBitmap
+  ) {
     if (!Config.REUSE_NOTIFICATION_ICONS) {
       return createdBitmap;
     }
-    return tdlib.context().notificationIcons().put(tdlib.id(), chatId, key, createdBitmap);
+    return tdlib.context().notificationIcons()
+      .put(tdlib.id(), chatId, key, isKeyOfInstance, createdBitmap);
   }
 
   @Nullable
