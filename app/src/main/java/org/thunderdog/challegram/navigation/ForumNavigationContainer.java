@@ -265,7 +265,7 @@ public final class ForumNavigationContainer
     } else if (current instanceof MessagesController &&
       current.getChatId() != 0 &&
       current.tdlib().isForum(current.getChatId()) &&
-      !current.tdlib().hasForumTabs(current.getChatId())) {
+      !current.tdlib().hasForumTopicPanel(current.getChatId())) {
       enable(current.tdlib(), ((MessagesController) current).chatList());
     }
     if (session && current.tdlib() != tdlib) {

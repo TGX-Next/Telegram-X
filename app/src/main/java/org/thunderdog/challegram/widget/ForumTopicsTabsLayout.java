@@ -20,11 +20,11 @@ public final class ForumTopicsTabsLayout {
 
   public static int horizontalHeight (float density, float fontScale) {
     // One 14sp line, never a second metadata row. Only extreme font sizes need extra height.
-    return px(Math.max(44, 18 * scale(fontScale) + 8), density);
+    return px(Math.max(48, 18 * scale(fontScale) + 8), density);
   }
 
   public static int sideWidth (float density, float fontScale) {
-    return px(64 + 8 * Math.min(1, Math.max(0, (scale(fontScale) - 1.6f) / .4f)), density);
+    return px(64 + 16 * Math.min(1, (scale(fontScale) - 1) / .6f), density);
   }
 
   public static int sideRowHeight (float density, float fontScale) {
@@ -79,16 +79,14 @@ public final class ForumTopicsTabsLayout {
   }
 
   public static final class Parts {
-    public final Bounds tabs, state, placement;
+    public final Bounds tabs, state;
 
-    Parts (Bounds tabs, Bounds state, Bounds placement) {
+    Parts (Bounds tabs, Bounds state) {
       this.tabs = tabs;
       this.state = state;
-      this.placement = placement;
     }
   }
 
-  /** The placement button has priority even when an IME or a tiny host leaves no tab space. */
   public static Parts partition (
     int width,
     int height,
@@ -100,28 +98,15 @@ public final class ForumTopicsTabsLayout {
     width = Math.max(0, width);
     height = Math.max(0, height);
     touchSize = Math.max(0, touchSize);
+    int state = showState ? Math.min(side ? height : width, touchSize) : 0;
     if (side) {
-      int button = Math.min(height, touchSize);
-      int state = showState ? Math.min(height - button, touchSize) : 0;
-      return new Parts(
-        new Bounds(0, 0, width, height - button - state),
-        new Bounds(0, height - button - state, width, height - button),
-        new Bounds(0, height - button, width, height)
-      );
+      return new Parts(new Bounds(0, 0, width, height - state),
+        new Bounds(0, height - state, width, height));
     }
-    int button = Math.min(width, touchSize);
-    int state = showState ? Math.min(width - button, touchSize) : 0;
     if (rtl) {
-      return new Parts(
-        new Bounds(button + state, 0, width, height),
-        new Bounds(button, 0, button + state, height),
-        new Bounds(0, 0, button, height)
-      );
+      return new Parts(new Bounds(state, 0, width, height), new Bounds(0, 0, state, height));
     }
-    return new Parts(
-      new Bounds(0, 0, width - button - state, height),
-      new Bounds(width - button - state, 0, width - button, height),
-      new Bounds(width - button, 0, width, height)
-    );
+    return new Parts(new Bounds(0, 0, width - state, height),
+      new Bounds(width - state, 0, width, height));
   }
 }

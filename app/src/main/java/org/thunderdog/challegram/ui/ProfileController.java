@@ -1919,6 +1919,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
               view.setData(R.string.ChatHistoryHidden);
               break;
           }
+        } else if (itemId == R.id.btn_toggleForum) {
+          view.setData(forumLayout());
         } else if (itemId == R.id.btn_chatPermissions) {
           IntRange range = Td.count(chat.permissions, tdlib.isForum(chat.id));
           view.setData(Lang.plural(R.string.xPermissions, range.getStart(), range.getEndInclusive()));
@@ -1944,7 +1946,6 @@ public class ProfileController extends ViewController<ProfileController.Args> im
           itemId == R.id.btn_toggleProtection ||
           itemId == R.id.btn_toggleJoinByRequest ||
           itemId == R.id.btn_toggleAggressiveAntiSpam ||
-          itemId == R.id.btn_toggleForum ||
           itemId == R.id.btn_toggleHideMembers) {
           view.getToggler().setRadioEnabled(item.isSelected(), isUpdate);
         }
@@ -3338,20 +3339,22 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   }
 
   private ListItem newForumSetting () {
-    return new ListItem(
-      ListItem.TYPE_RADIO_SETTING,
-      R.id.btn_toggleForum,
-      0,
-      R.string.ForumChatTopics,
-      supergroup.isForum
-    );
+    return new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_toggleForum, 0,
+      R.string.ForumChatTopics);
+  }
+
+  private int forumLayout () {
+    if (!supergroup.isForum) {
+      return R.string.Off;
+    }
+    return supergroup.hasForumSidebar ? R.string.ForumLayoutSidebar :
+      supergroup.hasForumTabs ? R.string.ForumLayoutTabs : R.string.ForumLayoutList;
   }
 
   private void updateForumSetting () {
     int index = baseAdapter.indexOfViewById(R.id.btn_toggleForum);
     if (canToggleForum()) {
       if (index != -1) {
-        baseAdapter.getItems().get(index).setSelected(supergroup.isForum);
         baseAdapter.updateValuedSettingByPosition(index);
       } else {
         int permissionsIndex = baseAdapter.indexOfViewById(R.id.btn_chatPermissions);
@@ -3373,26 +3376,44 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     if (!canToggleForum() || forumChangePending) {
       return;
     }
-    boolean enable = !supergroup.isForum;
-    showConfirm(
-      Lang.getString(enable ? R.string.ForumEnableConfirm : R.string.ForumDisableConfirm),
-      null,
-      () -> {
-        if (!canToggleForum() || forumChangePending || supergroup.isForum == enable) {
+    int current = forumLayout();
+    int[] layouts = {R.string.Off, R.string.ForumLayoutList, R.string.ForumLayoutTabs,
+      R.string.ForumLayoutSidebar};
+    ListItem[] options = new ListItem[layouts.length];
+    for (int i = 0; i < layouts.length; i++) {
+      int layout = layouts[i];
+      options[i] = new ListItem(ListItem.TYPE_RADIO_OPTION, layout, 0, layout,
+        R.id.btn_toggleForum, layout == current);
+    }
+    showSettings(new SettingsWrapBuilder(R.id.btn_toggleForum)
+      .setHeaderItem(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.ForumChatTopics))
+      .setRawItems(options)
+      .setIntDelegate((id, result) -> {
+        int layout = result.get(id, current);
+        if (layout == current) {
           return;
         }
-        forumChangePending = true;
-        tdlib.send(
-          new TdApi.ToggleSupergroupIsForum(supergroup.id, enable, false, false),
-          (ok, error) -> runOnUiThreadOptional(() -> {
-            forumChangePending = false;
-            if (error != null) {
-              UI.showError(error);
-            }
-          })
-        );
-      }
-    );
+        Runnable apply = () -> {
+          if (!canToggleForum() || forumChangePending || forumLayout() != current) {
+            return;
+          }
+          forumChangePending = true;
+          tdlib.send(new TdApi.ToggleSupergroupIsForum(supergroup.id, layout != R.string.Off,
+            layout == R.string.ForumLayoutTabs, layout == R.string.ForumLayoutSidebar),
+            (ok, error) -> runOnUiThreadOptional(() -> {
+              forumChangePending = false;
+              if (error != null) {
+                UI.showError(error);
+              }
+            }));
+        };
+        if (layout == R.string.Off || current == R.string.Off) {
+          showConfirm(Lang.getString(layout == R.string.Off ?
+            R.string.ForumDisableConfirm : R.string.ForumEnableConfirm), null, apply);
+        } else {
+          apply.run();
+        }
+      }));
   }
   // endregion
 

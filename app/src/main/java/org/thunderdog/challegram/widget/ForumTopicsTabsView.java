@@ -12,6 +12,7 @@
  */
 package org.thunderdog.challegram.widget;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.os.Build;
 import android.content.res.Configuration;
@@ -22,6 +23,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.Layout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -68,6 +70,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import me.vkryl.android.AnimatorUtils;
+
 /**
  * A host-fed projection, not a topic-list owner. All public mutations run on the UI thread.
  * Place this view only in the history area: the header/composer remain full-width siblings.
@@ -85,7 +89,6 @@ public final class ForumTopicsTabsView
 
     void onNewTopic ();
 
-    void onCyclePlacement ();
 
     void onLoadMore ();
 
@@ -93,15 +96,20 @@ public final class ForumTopicsTabsView
   }
 
   private static final int NEW_TOPIC = -1;
+  private static final int SIDE_ICON_CENTER_DP = 16;
   private static final Object REBIND = new Object();
   private final ViewController<?> owner;
   private final Listener listener;
   private final RecyclerView list;
   private final LinearLayoutManager layout;
   private final TabsAdapter adapter = new TabsAdapter();
-  private final PlacementButton placementButton;
   private final StateButton stateButton;
   private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint indicatorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final RectF indicatorFrom = new RectF(), indicatorTo = new RectF();
+  private final ValueAnimator indicatorAnimator = AnimatorUtils.simpleValueAnimator();
+  private int indicatorFromId = Integer.MIN_VALUE;
+  private float indicatorProgress = 1f;
   private final Anchor[] orientationAnchors = new Anchor[2];
   private final Runnable settleTask = this::settle;
   private boolean rowsRefreshPending;
@@ -112,7 +120,7 @@ public final class ForumTopicsTabsView
   };
   private ForumTopicsTabsLayout.Parts parts;
   private @Nullable Anchor pendingAnchor;
-  private int placement = ForumTabsState.TOP, nextHorizontal = ForumTabsState.BOTTOM;
+  private int placement = ForumTabsState.TOP;
   private int selectedId = Integer.MIN_VALUE;
   private int serverVisibleCount;
   private boolean loading, failed, endReached =
@@ -136,17 +144,23 @@ public final class ForumTopicsTabsView
     list.setVerticalScrollBarEnabled(false);
     list.setClipToPadding(false);
     list.setAdapter(adapter);
+    indicatorAnimator.setDuration(220);
+    indicatorAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    indicatorAnimator.addUpdateListener(animator -> {
+      indicatorProgress = AnimatorUtils.getFraction(animator);
+      list.invalidate();
+    });
+    list.addItemDecoration(new RecyclerView.ItemDecoration() {
+      @Override public void onDrawOver (@NonNull Canvas canvas, @NonNull RecyclerView parent,
+                                         @NonNull RecyclerView.State state) {
+        drawSelectionIndicator(canvas);
+      }
+    });
     list.setContentDescription(string(R.string.ForumTabsLabel));
     addView(list, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     stateButton = new StateButton(getContext());
     stateButton.setVisibility(GONE);
     addView(stateButton, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-    placementButton = new PlacementButton(getContext());
-    addView(
-      placementButton,
-      new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-    );
-    updatePlacementDescription();
     list.addOnScrollListener(
       new RecyclerView.OnScrollListener() {
         @Override public void onScrolled (@NonNull RecyclerView recycler, int dx, int dy) {
@@ -183,7 +197,6 @@ public final class ForumTopicsTabsView
     Bundle state = new Bundle();
     state.putInt("version", 1);
     state.putInt("placement", placement);
-    state.putInt("nextHorizontal", nextHorizontal);
     state.putInt("selected", selectedId);
     Anchor current = captureAnchor();
     putAnchor(state, "current", current);
@@ -203,12 +216,16 @@ public final class ForumTopicsTabsView
       savedPlacement != ForumTabsState.BOTTOM) {
       return;
     }
-    setPlacement(savedPlacement, state.getInt("nextHorizontal", ForumTabsState.BOTTOM));
     orientationAnchors[0] = readAnchor(state, "horizontal");
     orientationAnchors[1] = readAnchor(state, "side");
-    pendingAnchor = readAnchor(state, "current");
+    pendingAnchor = savedPlacement == placement ? readAnchor(state, "current") :
+      orientationAnchors[side() ? 1 : 0];
+    int previousSelection = state.getInt("selected", Integer.MIN_VALUE);
     if (!hasSnapshot) {
-      selectedId = state.getInt("selected", Integer.MIN_VALUE);
+      selectedId = previousSelection;
+    } else if (savedPlacement == placement && previousSelection != selectedId) {
+      // Tab switches replace the history controller and create a fresh panel.
+      prepareIndicatorTransition(previousSelection);
     }
     revealSelection = true;
     scheduleSettle();
@@ -256,8 +273,7 @@ public final class ForumTopicsTabsView
     return compact != null ? compact : count > 999 ? "999+" : Integer.toString(count);
   }
 
-  /** nextHorizontal is TOP or BOTTOM, and is used when the current placement is START. */
-  public void setPlacement (int placement, int nextHorizontal) {
+  public void setPlacement (int placement) {
     if (destroyed) {
       return;
     }
@@ -266,9 +282,8 @@ public final class ForumTopicsTabsView
       placement != ForumTabsState.BOTTOM) {
       throw new IllegalArgumentException("Unknown forum tabs placement");
     }
-    this.nextHorizontal = nextHorizontal == ForumTabsState.TOP ? ForumTabsState.TOP :
-      ForumTabsState.BOTTOM;
     if (this.placement != placement) {
+      prepareIndicatorTransition(Integer.MIN_VALUE);
       list.stopScroll();
       Anchor previous = captureAnchor();
       orientationAnchors[side() ? 1 : 0] = previous;
@@ -285,7 +300,6 @@ public final class ForumTopicsTabsView
       requestLayout();
       scheduleSettle();
     }
-    updatePlacementDescription();
     invalidate();
   }
 
@@ -309,8 +323,10 @@ public final class ForumTopicsTabsView
     Anchor anchor = captureAnchor();
     hasSnapshot = true;
     boolean changedSelection = selectedId != selectedTopicId;
+    int previousSelection = selectedId;
     selectedId = selectedTopicId;
     if (changedSelection) {
+      prepareIndicatorTransition(previousSelection);
       revealSelection = true;
       orientationAnchors[0] = orientationAnchors[1] = null;
     }
@@ -511,7 +527,76 @@ public final class ForumTopicsTabsView
         }
       }
     }
+    if (indicatorProgress == 0f && !indicatorAnimator.isStarted() &&
+      layout.findViewByPosition(adapter.indexOf(selectedId)) != null) {
+      if (reduceMotion() || !ValueAnimator.areAnimatorsEnabled()) {
+        prepareIndicatorTransition(Integer.MIN_VALUE);
+      } else {
+        indicatorAnimator.start();
+      }
+    }
     loadMoreIfNeeded();
+  }
+
+  private void prepareIndicatorTransition (int previousSelection) {
+    indicatorAnimator.cancel();
+    indicatorFromId = previousSelection;
+    indicatorProgress = previousSelection == Integer.MIN_VALUE || reduceMotion() ||
+      !ValueAnimator.areAnimatorsEnabled() ? 1f : 0f;
+    list.invalidate();
+  }
+
+  private void drawSelectionIndicator (Canvas canvas) {
+    int selectedPosition = adapter.indexOf(selectedId);
+    View selected = layout.findViewByPosition(selectedPosition);
+    if (selected == null) {
+      return;
+    }
+    selectionBounds(selected, indicatorTo);
+    if (indicatorProgress < 1f) {
+      int previousPosition = adapter.indexOf(indicatorFromId);
+      View previous = layout.findViewByPosition(previousPosition);
+      if (previous != null) {
+        selectionBounds(previous, indicatorFrom);
+      } else if (previousPosition >= 0) {
+        // An off-screen selection enters at the corresponding clipped edge of the list.
+        indicatorFrom.set(indicatorTo);
+        boolean before = previousPosition < selectedPosition;
+        if (side()) {
+          indicatorFrom.offsetTo(indicatorTo.left, before ? -indicatorTo.height() : list.getHeight());
+        } else {
+          boolean left = before != Lang.rtl();
+          indicatorFrom.offsetTo(left ? -indicatorTo.width() : list.getWidth(), indicatorTo.top);
+        }
+      } else {
+        indicatorFrom.set(indicatorTo);
+      }
+      float remaining = 1f - indicatorProgress;
+      indicatorTo.set(
+        indicatorFrom.left * remaining + indicatorTo.left * indicatorProgress,
+        indicatorFrom.top * remaining + indicatorTo.top * indicatorProgress,
+        indicatorFrom.right * remaining + indicatorTo.right * indicatorProgress,
+        indicatorFrom.bottom * remaining + indicatorTo.bottom * indicatorProgress
+      );
+    }
+    indicatorPaint.setColor(Theme.getColor(ColorId.profileSectionActive));
+    float radius = Screen.dp(1.5f);
+    canvas.drawRoundRect(indicatorTo, radius, radius, indicatorPaint);
+  }
+
+  private void selectionBounds (View row, RectF bounds) {
+    int thickness = Screen.dp(3);
+    if (side()) {
+      TabView tab = (TabView) row;
+      float top = row.getTop() + Screen.dp(SIDE_ICON_CENTER_DP) - tab.topicIconSize() / 2f;
+      int bottom = row.getTop() + tab.labelContentBottom();
+      int left = Lang.rtl() ? 0 : list.getWidth() - thickness;
+      bounds.set(left, top, left + thickness, bottom);
+    } else {
+      int inset = Screen.dp(12);
+      int bottom = list.getHeight();
+      bounds.set(row.getLeft() + inset, bottom - thickness, row.getRight() - inset, bottom);
+    }
   }
 
   private @Nullable Anchor captureAnchor () {
@@ -558,7 +643,6 @@ public final class ForumTopicsTabsView
     );
     measurePart(list, parts.tabs);
     measurePart(stateButton, parts.state);
-    measurePart(placementButton, parts.placement);
   }
 
   private void measurePart (View view, ForumTopicsTabsLayout.Bounds bounds) {
@@ -574,7 +658,6 @@ public final class ForumTopicsTabsView
     }
     layoutPart(list, parts.tabs);
     layoutPart(stateButton, parts.state);
-    layoutPart(placementButton, parts.placement);
     scheduleSettle();
   }
 
@@ -589,7 +672,7 @@ public final class ForumTopicsTabsView
       float x = Lang.rtl() ? 0 : getWidth() - 1;
       canvas.drawRect(x, 0, x + 1, getHeight(), dividerPaint);
     } else {
-      float y = placement == ForumTabsState.BOTTOM ? 0 : getHeight() - 1;
+      float y = getHeight() - 1;
       canvas.drawRect(0, y, getWidth(), y + 1, dividerPaint);
     }
   }
@@ -602,8 +685,8 @@ public final class ForumTopicsTabsView
     for (TabView row : adapter.rows) {
       row.updateTheme();
     }
-    placementButton.invalidate();
     stateButton.invalidate();
+    list.invalidate();
     invalidate();
   }
 
@@ -615,7 +698,6 @@ public final class ForumTopicsTabsView
     layout.setReverseLayout(!side() && Lang.rtl());
     list.setContentDescription(string(R.string.ForumTabsLabel));
     refreshRows();
-    updatePlacementDescription();
     stateButton.update();
     requestLayout();
     scheduleSettle();
@@ -645,6 +727,7 @@ public final class ForumTopicsTabsView
   @Override protected void onDetachedFromWindow () {
     pendingAnchor = captureAnchor();
     attached = false;
+    prepareIndicatorTransition(Integer.MIN_VALUE);
     clearRowsRefreshListener();
     list.removeCallbacks(settleTask);
     super.onDetachedFromWindow();
@@ -655,6 +738,7 @@ public final class ForumTopicsTabsView
       return;
     }
     destroyed = true;
+    indicatorAnimator.cancel();
     rowsRefreshPending = false;
     clearRowsRefreshListener();
     list.removeCallbacks(settleTask);
@@ -672,7 +756,6 @@ public final class ForumTopicsTabsView
     adapter.items = Collections.emptyList();
     pendingAnchor = null;
     orientationAnchors[0] = orientationAnchors[1] = null;
-    placementButton.setOnClickListener(null);
     stateButton.setOnClickListener(null);
   }
 
@@ -799,9 +882,15 @@ public final class ForumTopicsTabsView
     final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     final RectF rect = new RectF();
     final Path path = new Path();
+    final Drawable allTopics = Drawables.get(getResources(), R.drawable.baseline_forum_24);
+    final Drawable newTopic = Drawables.get(getResources(), R.drawable.baseline_add_24);
     final Drawable pin = Drawables.get(getResources(), R.drawable.deproko_baseline_pin_16);
     final Drawable lock = Drawables.get(getResources(), R.drawable.baseline_lock_16);
     final Drawable mute = Drawables.get(getResources(), R.drawable.baseline_notifications_off_16);
+    final Drawable mention = Drawables.get(getResources(), R.drawable.baseline_alternate_email_12);
+    final Drawable reaction = Drawables.get(getResources(), R.drawable.baseline_favorite_12);
+    final Drawable vote = Drawables.get(getResources(), R.drawable.baseline_poll_16);
+    @Nullable Drawable badgeIcon;
     @Nullable Item item;
     @Nullable Text customEmoji;
     long emojiId;
@@ -853,8 +942,9 @@ public final class ForumTopicsTabsView
       String name = item.name.trim();
       iconInitial = name.isEmpty() ? "#" : name.substring(0, name.offsetByCodePoints(0, 1));
       setSelected(item.selected);
-      badge = item.unread > 0 ? unreadBadge(item.unread) : item.mentions > 0 ? "@" :
-        item.reactions > 0 ? "♥" : item.votes > 0 ? "✓" : "";
+      badge = item.unread > 0 ? unreadBadge(item.unread) : "";
+      badgeIcon = item.unread > 0 ? null :
+        item.mentions > 0 ? mention : item.reactions > 0 ? reaction : item.votes > 0 ? vote : null;
       receiver.setAnimationDisabled(reduceMotion());
       if (emojiId != item.emojiId) {
         clearEmoji();
@@ -893,13 +983,12 @@ public final class ForumTopicsTabsView
       if (item == null) {
         return;
       }
-      label.setText(label(item).replace('\n', ' '));
-      // Keep a narrow rail even at very large accessibility scales; its text still grows to
-      // 30dp, with one readable line when two no longer fit inside the compact row.
-      label.setTextSize(TypedValue.COMPLEX_UNIT_SP, side() ? Math.min(11f, 30f / fontScale()) : 14);
+      String name = label(item);
+      label.setText(name.replace('\n', ' '));
+      label.setTextSize(TypedValue.COMPLEX_UNIT_SP, side() ? 12 : 14);
       label.setMaxLines(side() ? 2 : 1);
       label.setGravity(
-        side() ? Gravity.CENTER :
+        side() ? Gravity.TOP | Gravity.CENTER_HORIZONTAL :
           (Lang.rtl() ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL
       );
       label.setTextDirection(
@@ -907,11 +996,8 @@ public final class ForumTopicsTabsView
           View.TEXT_DIRECTION_FIRST_STRONG_LTR
       );
       StringBuilder description =
-        new StringBuilder(item.id == 0 ? string(R.string.ForumTabsAllDescription) : label(item));
-      if (item.selected) {
-        append(description, R.string.ForumTabsSelected);
-      }
-      if (item.general) {
+        new StringBuilder(item.id == 0 ? string(R.string.ForumTabsAllDescription) : name);
+      if (item.general && !name.trim().equals(string(R.string.ForumGeneral))) {
         append(description, R.string.ForumGeneral);
       }
       if (item.muted) {
@@ -948,8 +1034,8 @@ public final class ForumTopicsTabsView
     void updateTheme () {
       label.setTextColor(
         Theme.getColor(
-          item != null &&
-            (item.selected || item.id == NEW_TOPIC) ? ColorId.iconActive : ColorId.text
+          item != null && (item.selected || item.id == NEW_TOPIC) ?
+            ColorId.profileSectionActiveContent : ColorId.text
         )
       );
       invalidate();
@@ -989,8 +1075,6 @@ public final class ForumTopicsTabsView
       super.onInitializeAccessibilityNodeInfo(info);
       info.setClassName("android.widget.Button");
       info.setSelected(isSelected());
-      info.setCheckable(item != null && item.id != NEW_TOPIC);
-      info.setChecked(isSelected());
     }
 
     private void badgePaint () {
@@ -1006,30 +1090,28 @@ public final class ForumTopicsTabsView
       displayedBadge = side() && item != null && item.unread > 99 ? "99+" : badge;
       badgePaint();
       metadataHeight = Math.max(Screen.dp(14), paint.descent() - paint.ascent() + Screen.dp(3));
-      badgeWidth = displayedBadge.isEmpty() ? 0 :
-        Math.max(metadataHeight, paint.measureText(displayedBadge) + Screen.dp(6));
+      badgeWidth = badgeIcon != null ? metadataHeight : displayedBadge.isEmpty() ? 0 :
+        Math.max(metadataHeight, (float) Math.ceil(paint.measureText(displayedBadge)) + Screen.dp(6));
       metadataWidth = states * Screen.dp(14) + badgeWidth + (states > 0 &&
         badgeWidth > 0 ? Screen.dp(3) : 0);
       int width, height;
       if (side()) {
-        width = list.getMeasuredWidth() > 0 ? list.getMeasuredWidth() : recommendedSideWidth();
+        width = parts != null ? parts.tabs.width() : recommendedSideWidth();
         height = ForumTopicsTabsLayout.sideRowHeight(
           getResources().getDisplayMetrics().density,
           fontScale()
         );
         labelStart = Screen.dp(4);
         labelEnd = Math.max(labelStart, width - Screen.dp(4));
-        labelTop = Screen.dp(32);
-        int labelHeight = Math.max(0, height - labelTop - Screen.dp(4));
-        label.setMaxLines(labelHeight >= label.getLineHeight() * 2 ? 2 : 1);
-        badgeWidth = Math.min(badgeWidth, Math.max(0, width / 2f - Screen.dp(2)));
+        labelTop = Screen.dp(34);
+        height = Math.max(height, labelTop + label.getLineHeight() * 2 + Screen.dp(4));
+        int labelHeight = height - labelTop - Screen.dp(4);
         label.measure(
           MeasureSpec.makeMeasureSpec(labelEnd - labelStart, MeasureSpec.EXACTLY),
           MeasureSpec.makeMeasureSpec(labelHeight, MeasureSpec.EXACTLY)
         );
       } else {
-        height = list.getMeasuredHeight() > 0 ? list.getMeasuredHeight() :
-          recommendedHorizontalHeight();
+        height = parts != null ? parts.tabs.height() : recommendedHorizontalHeight();
         // Measure the native label, not an approximate paint advance. In particular All must
         // get its complete localized label after the icon, including TextView/px rounding.
         label.measure(
@@ -1040,7 +1122,8 @@ public final class ForumTopicsTabsView
         float desired =
           leading + trailing + label.getMeasuredWidth() +
             (metadataWidth > 0 ? metadataWidth + Screen.dp(5) : 0);
-        int maxWidth = Math.min(Screen.dp(240), Math.max(Screen.dp(48), list.getMeasuredWidth()));
+        int viewport = parts != null ? parts.tabs.width() : Screen.dp(240);
+        int maxWidth = Math.min(Screen.dp(240), Math.max(Screen.dp(48), viewport));
         width = Math.min(maxWidth, Math.max(Screen.dp(48), (int) Math.ceil(desired)));
         int start = Math.min(width, leading);
         int end = Math.max(
@@ -1060,20 +1143,18 @@ public final class ForumTopicsTabsView
           MeasureSpec.makeMeasureSpec(labelHeight, MeasureSpec.EXACTLY)
         );
       }
-      badgePaint();
-      displayedBadge =
-        TextUtils.ellipsize(
-          displayedBadge,
-          paint,
-          Math.max(0, badgeWidth - Screen.dp(4)),
-          TextUtils.TruncateAt.END
-        )
-          .toString();
       setMeasuredDimension(width, height);
     }
 
     @Override protected void onLayout (boolean changed, int l, int t, int r, int b) {
       label.layout(labelStart, labelTop, labelEnd, labelTop + label.getMeasuredHeight());
+    }
+
+    int labelContentBottom () {
+      Layout layout = label.getLayout();
+      return layout != null && layout.getLineCount() > 0
+        ? Math.min(label.getBottom(), label.getTop() + layout.getLineBottom(layout.getLineCount() - 1))
+        : label.getBottom();
     }
 
     private void rounded (
@@ -1094,49 +1175,15 @@ public final class ForumTopicsTabsView
         return;
       }
       paint.setStyle(Paint.Style.FILL);
-      if (item.selected) {
-        paint.setColor(Theme.getColor(ColorId.iconActive));
-        paint.setAlpha(28);
-        rounded(
-          canvas,
-          Screen.dp(3),
-          Screen.dp(4),
-          getWidth() - Screen.dp(3),
-          getHeight() - Screen.dp(4),
-          Screen.dp(10)
-        );
-        paint.setAlpha(255);
-        if (side()) {
-          float x = Lang.rtl() ? Screen.dp(2) : getWidth() - Screen.dp(5);
-          rounded(
-            canvas,
-            x,
-            Screen.dp(16),
-            x + Screen.dp(3),
-            getHeight() - Screen.dp(16),
-            Screen.dp(2)
-          );
-        } else {
-          float y = placement == ForumTabsState.BOTTOM ? Screen.dp(1) : getHeight() - Screen.dp(4);
-          rounded(
-            canvas,
-            Screen.dp(12),
-            y,
-            getWidth() - Screen.dp(12),
-            y + Screen.dp(3),
-            Screen.dp(2)
-          );
-        }
-      }
       float iconX = side() ? getWidth() / 2f : Lang.rtl() ? getWidth() - Screen.dp(18) :
         Screen.dp(18);
-      drawTopicIcon(canvas, iconX, side() ? Screen.dp(16) : getHeight() / 2f);
+      drawTopicIcon(canvas, iconX, side() ? Screen.dp(SIDE_ICON_CENTER_DP) : getHeight() / 2f);
       if (side()) {
         drawSideMetadata(canvas);
       } else if (metadataWidth > 0) {
         drawMetadata(canvas, getWidth() - Screen.dp(10) - metadataWidth, getHeight() / 2f);
       }
-      if (isFocused()) {
+      if (isFocused() && !isInTouchMode()) {
         paint.setColor(Theme.getColor(ColorId.iconActive));
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Screen.dp(2));
@@ -1172,32 +1219,29 @@ public final class ForumTopicsTabsView
         c.restoreToCount(save);
         return;
       }
+      if (item.id == NEW_TOPIC || item.id == 0) {
+        Drawable icon = item.id == NEW_TOPIC ? newTopic : allTopics;
+        int save = c.save();
+        c.translate(cx - r, cy - r);
+        c.scale(size / Screen.dp(24), size / Screen.dp(24));
+        int color = item.id == NEW_TOPIC || item.selected ?
+          ColorId.iconActive : ColorId.iconLight;
+        Drawables.draw(c, icon, 0, 0, PorterDuffPaint.get(color));
+        c.restoreToCount(save);
+        return;
+      }
+
       // The fallback paths use a 24dp coordinate system, just like custom emoji's media slot.
       int save = c.save();
       c.translate(cx, cy);
       c.scale(size / Screen.dp(24), size / Screen.dp(24));
       cx = cy = 0;
       r = Screen.dp(12);
-      paint.setColor(item.id <= 0 ? Theme.getColor(ColorId.iconActive) : 0xff000000 | item.color);
+      paint.setColor(0xff000000 | item.color);
       paint.setStyle(Paint.Style.STROKE);
       paint.setStrokeWidth(Screen.dp(2));
       paint.setStrokeCap(Paint.Cap.ROUND);
-      if (item.id == NEW_TOPIC) {
-        c.drawCircle(cx, cy, r - Screen.dp(2), paint);
-        c.drawLine(cx - Screen.dp(5), cy, cx + Screen.dp(5), cy, paint);
-        c.drawLine(cx, cy - Screen.dp(5), cx, cy + Screen.dp(5), paint);
-      } else if (item.id == 0) {
-        rounded(
-          c,
-          cx - r,
-          cy - r + Screen.dp(2),
-          cx + r - Screen.dp(5),
-          cy + r - Screen.dp(5),
-          Screen.dp(4)
-        );
-        c.drawLine(cx - Screen.dp(5), cy + r, cx + r, cy + r, paint);
-        c.drawLine(cx + r, cy - Screen.dp(5), cx + r, cy + r, paint);
-      } else if (item.general) {
+      if (item.general) {
         // General has its own hash mark, never a custom emoji or a renamed-topic initial.
         c.drawLine(
           cx - Screen.dp(3),
@@ -1300,7 +1344,17 @@ public final class ForumTopicsTabsView
         metadataHeight / 2
       );
       badgePaint();
-      paint.setColor(Theme.badgeTextColor());
+      int textColor = item.muted ? ColorId.badgeMutedText : ColorId.badgeText;
+      if (badgeIcon != null) {
+        float size = Screen.dp(12);
+        int save = c.save();
+        c.translate(left + (badgeWidth - size) / 2, cy - size / 2);
+        c.scale(size / badgeIcon.getMinimumWidth(), size / badgeIcon.getMinimumHeight());
+        Drawables.draw(c, badgeIcon, 0, 0, PorterDuffPaint.get(textColor));
+        c.restoreToCount(save);
+        return;
+      }
+      paint.setColor(Theme.getColor(textColor));
       c.drawText(
         displayedBadge,
         left + badgeWidth / 2,
@@ -1319,66 +1373,6 @@ public final class ForumTopicsTabsView
       );
       Drawables.draw(c, drawable, 0, 0, PorterDuffPaint.get(ColorId.iconLight));
       c.restoreToCount(save);
-    }
-  }
-
-  private int nextPlacement () {
-    return side() ? nextHorizontal : ForumTabsState.START;
-  }
-
-  private void updatePlacementDescription () {
-    int target = nextPlacement();
-    String text = string(
-      target == ForumTabsState.TOP ? R.string.ForumTabsMoveTop :
-        target == ForumTabsState.START ? R.string.ForumTabsMoveStart : R.string.ForumTabsMoveBottom
-    );
-    placementButton.setContentDescription(text);
-    placementButton.setTooltipText(text);
-    placementButton.invalidate();
-  }
-
-  private class PlacementButton extends View {
-    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final RectF rect = new RectF();
-
-    PlacementButton (Context context) {
-      super(context);
-      setFocusable(true);
-      setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-      RippleSupport.setTransparentSelector(this);
-      setOnClickListener(
-        v -> {
-          if (!destroyed) {
-            listener.onCyclePlacement();
-          }
-        }
-      );
-    }
-
-    @Override public void onInitializeAccessibilityNodeInfo (AccessibilityNodeInfo info) {
-      super.onInitializeAccessibilityNodeInfo(info);
-      info.setClassName("android.widget.Button");
-    }
-
-    @Override protected void onDraw (Canvas c) {
-      super.onDraw(c);
-      float cx = getWidth() / 2f, cy = getHeight() / 2f, dx = Screen.dp(10), dy = Screen.dp(8);
-      paint.setColor(Theme.getColor(isFocused() ? ColorId.iconActive : ColorId.icon));
-      paint.setStyle(Paint.Style.STROKE);
-      paint.setStrokeWidth(Screen.dp(1.5f));
-      rect.set(cx - dx, cy - dy, cx + dx, cy + dy);
-      c.drawRoundRect(rect, Screen.dp(3), Screen.dp(3), paint);
-      paint.setStyle(Paint.Style.FILL);
-      paint.setColor(Theme.getColor(ColorId.iconActive));
-      int target = nextPlacement();
-      if (target == ForumTabsState.START) {
-        float x = Lang.rtl() ? cx + dx - Screen.dp(6) : cx - dx + Screen.dp(2);
-        rect.set(x, cy - dy + Screen.dp(2), x + Screen.dp(4), cy + dy - Screen.dp(2));
-      } else {
-        float y = target == ForumTabsState.TOP ? cy - dy + Screen.dp(2) : cy + dy - Screen.dp(6);
-        rect.set(cx - dx + Screen.dp(2), y, cx + dx - Screen.dp(2), y + Screen.dp(4));
-      }
-      c.drawRoundRect(rect, Screen.dp(1), Screen.dp(1), paint);
     }
   }
 

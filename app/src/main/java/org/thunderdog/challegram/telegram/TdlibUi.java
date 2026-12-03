@@ -1766,7 +1766,7 @@ public class TdlibUi extends Handler {
   private boolean opensForumTabs (TdApi.Chat chat, ChatOpenParameters params) {
     return ForumNavigation.openTabs(
       tdlib.isForum(chat.id),
-      tdlib.hasForumTabs(chat.id),
+      tdlib.hasForumTopicPanel(chat.id),
       params.messageTopicId,
       params.threadInfo != null,
       (params.options & CHAT_OPTION_SCHEDULED_MESSAGES) != 0,
@@ -2439,12 +2439,12 @@ public class TdlibUi extends Handler {
     }
 
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
-    if (tdlib.isForum(chat.id) && !tdlib.hasForumTabs(chat.id) &&
+    if (tdlib.isForum(chat.id) && !tdlib.hasForumTopicPanel(chat.id) &&
       !onlyScheduled && messageThread == null) {
       navigation.forumContainer().enable(tdlib, chatList);
     }
     if (ForumNavigation.openTopicList(
-      tdlib.isForum(chat.id) && !tdlib.hasForumTabs(chat.id),
+      tdlib.isForum(chat.id) && !tdlib.hasForumTopicPanel(chat.id),
       chat.viewAsTopics,
       messageTopicId,
       messageThread != null,

@@ -36,7 +36,7 @@ final class ForumTabsNavigation {
   }
 
   static boolean isTabForum (ViewController<?> owner, long chatId) {
-    return owner.tdlib().isForum(chatId) && owner.tdlib().hasForumTabs(chatId);
+    return owner.tdlib().isForum(chatId) && owner.tdlib().hasForumTopicPanel(chatId);
   }
 
   private static boolean sameChat (ViewController<?> owner, ViewController<?> item, long chatId) {

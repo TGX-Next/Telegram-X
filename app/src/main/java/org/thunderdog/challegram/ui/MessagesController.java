@@ -2665,7 +2665,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       super.restoreInstanceState(in, keyPrefix);
       args.areScheduled = in.getBoolean(keyPrefix + "scheduled", false);
       // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
-      args.forumTabs(in.getBoolean(keyPrefix + "forum_tabs", false) && tdlib.hasForumTabs(chatId));
+      args.forumTabs(in.getBoolean(keyPrefix + "forum_tabs", false) && tdlib.hasForumTopicPanel(chatId));
       args.forumTabsSuppressed = in.getBoolean(keyPrefix + "forum_tabs_suppressed", false);
       // endregion
       setArguments(args);
@@ -3102,7 +3102,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       getArgumentsStrict().forumTabsSuppressed) {
       return;
     }
-    boolean enabled = tdlib.hasForumTabs(
+    boolean enabled = tdlib.hasForumTopicPanel(
       getChatId()
     ) && (getMessageTopicId() == null || ForumHistory.isForum(getMessageTopicId()));
     if (enabled == isForumTabsHost()) {
@@ -3149,12 +3149,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
         }
       }
 
-      @Override public void onCyclePlacement () {
-        forumTabsHost.remember(forumTabsHost.state.cyclePlacement());
-        updateForumTabsView();
-        contentView.requestLayout();
-      }
-
       @Override public void onLoadMore () {
         if (forumTabsHost != null) {
           forumTabsHost.loadMore();
@@ -3185,12 +3179,21 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  private int forumPanelPlacement = ForumTabsState.TOP;
+
   private void updateForumTabsView () {
     if (isDestroyed() || forumTabsHost == null || forumTabsView == null) {
       return;
     }
     ForumTopicStore.Snapshot snapshot = forumTabsHost.snapshot();
-    forumTabsView.setPlacement(forumTabsHost.state.placement, forumTabsHost.state.nextHorizontal);
+    TdApi.Supergroup group = tdlib.chatToSupergroup(getChatId());
+    int placement = group != null && group.hasForumSidebar ? ForumTabsState.START : ForumTabsState.TOP;
+    boolean placementChanged = placement != forumPanelPlacement;
+    forumPanelPlacement = placement;
+    forumTabsView.setPlacement(placement);
+    if (placementChanged) {
+      manager.rebuildLayouts();
+    }
     forumTabsView.setTopics(
       snapshot.topics,
       forumTopicContext != null ? forumTopicContext.topic() : null,
@@ -3313,18 +3316,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (forumTabsView == null || forumTabsHost == null || messagesView == null) {
       return;
     }
-    final int placement = forumTabsHost.state.placement;
+    final int placement = forumPanelPlacement;
     final int bar = forumTabsView.recommendedHorizontalHeight();
     final int side = placement == ForumTabsState.START ? forumTabsView.recommendedSideWidth() : 0;
     final int top = placement == ForumTabsState.TOP ? bar : 0;
-    final int bottom = placement == ForumTabsState.BOTTOM ? bar : 0;
     final int left = Lang.rtl() ? 0 : side, right = Lang.rtl() ? side : 0;
     RelativeLayout.LayoutParams history =
       (RelativeLayout.LayoutParams) messagesView.getLayoutParams();
     history.leftMargin = left;
     history.rightMargin = right;
     history.topMargin = top;
-    history.bottomMargin = bottom;
+    history.bottomMargin = 0;
     RelativeLayout.LayoutParams overlay = (RelativeLayout.LayoutParams) topBar.getLayoutParams();
     overlay.leftMargin = left;
     overlay.rightMargin = right;
@@ -3333,10 +3335,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       (RelativeLayout.LayoutParams) forumTabsView.getLayoutParams();
     panel.width = side != 0 ? side : ViewGroup.LayoutParams.MATCH_PARENT;
     panel.height = side != 0 ? ViewGroup.LayoutParams.MATCH_PARENT : bar;
-    panel.addRule(
-      RelativeLayout.ALIGN_PARENT_TOP,
-      placement != ForumTabsState.BOTTOM ? RelativeLayout.TRUE : 0
-    );
+    panel.addRule(RelativeLayout.ALIGN_PARENT_TOP);
     panel.addRule(RelativeLayout.ABOVE, placement != ForumTabsState.TOP ? R.id.msg_bottom : 0);
     panel.addRule(
       RelativeLayout.ALIGN_PARENT_RIGHT,
@@ -3344,9 +3343,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
     );
     panel.bottomMargin =
       side != 0 ? (int) (getReplyOffset() + getAttachedFilesOffset() + getKeyboardOffset()) : 0;
-    forumTabsView.setTranslationY(
-      bottom != 0 ? -getReplyOffset() - getAttachedFilesOffset() - getKeyboardOffset() : 0
-    );
     for (View view : new View[] {
       scrollToBottomButtonWrap,
       mentionButtonWrap,
@@ -3366,12 +3362,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
       p.leftMargin = base[0] + left;
       p.rightMargin = base[1] + right;
     }
-  }
-
-  private int forumTabsBottomHeight () {
-    return forumTabsView != null && forumTabsHost != null &&
-      forumTabsHost.state.placement == ForumTabsState.BOTTOM
-        ? forumTabsView.recommendedHorizontalHeight() : 0;
   }
 
   private void observeReplyForum (int topicId, boolean restoreDraft) {
@@ -5158,7 +5148,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (pendingForumTab != null) {
       UI.post(pendingForumTabRetry);
     }
-    followForumViewMode();
+    // Focus is delivered before NavigationController releases the outgoing transition.
+    tdlib.ui().post(this::followForumViewMode);
     // endregion
     if (promptDraftPrefillOnFocus) {
       promptDraftPrefillOnFocus = false;
@@ -8346,7 +8337,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private float getButtonsOffset () {
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
     return getReplyOffset() + getAttachedFilesOffset() + getSearchControlsOffset() +
-      getKeyboardOffset() + forumTabsBottomHeight() +
+      getKeyboardOffset() +
       (bottomWrap.getVisibility() == View.VISIBLE ? 0 : extraBottomInsetWithoutIme);
     // endregion
   }
@@ -10212,7 +10203,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
       int hostWidth = contentView != null && contentView.getMeasuredWidth() > 0 ?
         contentView.getMeasuredWidth() : context.navigation().forumContainer().targetContentWidth();
-      boolean side = forumTabsHost != null && forumTabsHost.state.placement == ForumTabsState.START;
+      boolean side = forumTabsHost != null && forumPanelPlacement == ForumTabsState.START;
       int sideWidth = side ? ForumTopicsTabsLayout.sideWidth(
         context.getResources().getDisplayMetrics().density,
         context.getResources().getConfiguration().fontScale
@@ -13298,7 +13289,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void followForumViewMode () {
     if (forumViewModeChanged && isFocused() && chat != null) {
-      if (chat.viewAsTopics && !tdlib.hasForumTabs(chat.id)) {
+      if (chat.viewAsTopics && !tdlib.hasForumTopicPanel(chat.id)) {
         if (!canSwitchForumTab(false)) {
           return;
         }

@@ -2235,7 +2235,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     Object shareItem = pickerDelegate != null ? pickerDelegate.getShareItem() : null;
     TdlibUi.ChatOpenParameters params;
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
-    if (pickerDelegate == null && (chat.viewAsTopics || tdlib.hasForumTabs(
+    if (pickerDelegate == null && (chat.viewAsTopics || tdlib.hasForumTopicPanel(
       chat.id
     )) && tdlib.isForum(chat.id)) {
       // A group-wide unread/scroll anchor must not turn a plain forum tap into a message jump.

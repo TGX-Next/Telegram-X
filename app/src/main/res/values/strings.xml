@@ -106,6 +106,9 @@
   <string name="ForumSelectionBusy">Please wait for the current topic action to finish.</string>
   <string name="ForumSelectionActions">Selected topics</string>
   <string name="ForumTabsFinishAction">Finish editing, sending or attaching your message before switching topics.</string>
+  <string name="ForumLayoutList">Topic list</string>
+  <string name="ForumLayoutTabs">Tabs</string>
+  <string name="ForumLayoutSidebar">Sidebar</string>
   <string name="ForumTabsLabel">Forum topic tabs</string>
   <string name="ForumTabsAll">All</string>
   <string name="ForumTabsAllDescription">All topics</string>

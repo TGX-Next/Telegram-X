@@ -3437,9 +3437,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
   }
 
-  public boolean hasForumTabs (long chatId) {
+  public boolean hasForumTopicPanel (long chatId) {
     TdApi.Supergroup supergroup = chatToSupergroup(chatId);
-    return supergroup != null && supergroup.isForum && supergroup.hasForumTabs;
+    return supergroup != null && supergroup.isForum &&
+      (supergroup.hasForumTabs || supergroup.hasForumSidebar);
   // endregion
   }
 
