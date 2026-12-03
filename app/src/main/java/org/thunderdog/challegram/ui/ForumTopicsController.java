@@ -19,6 +19,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -55,6 +56,7 @@ import org.thunderdog.challegram.telegram.TdlibCache;
 import org.thunderdog.challegram.telegram.TdlibUi;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
+import org.thunderdog.challegram.theme.ThemeListenerEntry;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.util.StringList;
 import org.thunderdog.challegram.tool.Views;
@@ -274,7 +276,9 @@ public final class ForumTopicsController
     return chatHeader;
   }
 
-  @Override protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
+  @Override
+  @me.vkryl.annotation.MadeByLLM(value = "gpt-6", id = "forum-topic-ui-polish")
+  protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
     topicUi = new ForumTopicUi(this, getChatId());
     adapter = new TopicAdapter();
     if (topicPicker != null) {
@@ -285,6 +289,15 @@ public final class ForumTopicsController
         }
       });
       recyclerView.setLayoutManager(grid);
+      recyclerView.setLayoutDirection(Lang.rtl() ? View.LAYOUT_DIRECTION_RTL :
+        View.LAYOUT_DIRECTION_LTR);
+      recyclerView.addOnLayoutChangeListener((view, left, top, right, bottom,
+        oldLeft, oldTop, oldRight, oldBottom) -> {
+        int spans = Math.max(2, (right - left) / Screen.dp(88));
+        if (grid.getSpanCount() != spans) {
+          grid.setSpanCount(spans);
+        }
+      });
     }
     recyclerView.setAdapter(adapter);
     recyclerView.addOnAttachStateChangeListener(rowsRefreshAttachListener);
@@ -1109,10 +1122,15 @@ public final class ForumTopicsController
     return true;
   }
 
-  @me.vkryl.annotation.MadeByLLM(value = "gpt-6.1-sol", id = "forum-native-loading")
+  @me.vkryl.annotation.MadeByLLM(
+    value = "gpt-6",
+    others = "gpt-6.1-sol",
+    id = "forum-topic-ui-polish"
+  )
   private final class TopicFooter extends FrameLayout {
     final ProgressComponentView progress;
     final TextView message;
+    final ThemeListenerEntry messageColor;
 
     TopicFooter (Context context) {
       super(context);
@@ -1128,13 +1146,18 @@ public final class ForumTopicsController
       message = new TextView(context);
       message.setGravity(Gravity.CENTER);
       message.setTextSize(14);
-      addThemeTextColorListener(message, ColorId.textLight);
+      messageColor = addThemeTextColorListener(message, ColorId.textLight);
       addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+      setForeground(Theme.transparentSelector());
       setOnClickListener(v -> {
         if (session != null && snapshot != null && snapshot.error != null) {
           session.retry();
         }
       });
+    }
+
+    @Override public CharSequence getAccessibilityClassName () {
+      return isClickable() ? Button.class.getName() : super.getAccessibilityClassName();
     }
   }
 
@@ -1222,15 +1245,15 @@ public final class ForumTopicsController
             }
           }
         );
-        row.setOnLongClickListener(
-          v -> {
-            if (topicPicker != null || row.getTopic() == null) {
+        if (topicPicker == null) {
+          row.setOnLongClickListener(v -> {
+            if (row.getTopic() == null) {
               return false;
             }
             toggleSelection(row.getTopic());
             return true;
-          }
-        );
+          });
+        }
         view = row;
       } else {
         view = new TopicFooter(parent.getContext());
@@ -1266,6 +1289,9 @@ public final class ForumTopicsController
         footer.progress.setVisibility(loading && !failed ? View.VISIBLE : View.GONE);
         footer.message.setText(text != 0 ? Lang.getString(text) : "");
         footer.message.setVisibility(text != 0 ? View.VISIBLE : View.GONE);
+        int color = failed ? ColorId.textLink : ColorId.textLight;
+        footer.messageColor.setTargetColorId(color);
+        footer.message.setTextColor(Theme.getColor(color));
         footer.setEnabled(failed);
         footer.setClickable(failed);
         footer.setFocusable(failed);

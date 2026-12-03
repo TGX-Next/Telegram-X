@@ -32,6 +32,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -136,7 +137,7 @@ public final class ForumTopicEditController
   private TdApi.Sticker[] defaultIcons = new TdApi.Sticker[0];
   private final List<TdApi.Sticker> visibleIcons = new ArrayList<>();
   private final List<IconCell> cells = new ArrayList<>();
-  private final List<TextView> colorButtons = new ArrayList<>();
+  private final List<ColorChoice> colorButtons = new ArrayList<>();
   private final List<TdApi.ForumTopicInfo> candidates = new ArrayList<>();
   private RecyclerView recycler;
   private GridLayoutManager layoutManager;
@@ -402,19 +403,12 @@ public final class ForumTopicEditController
       };
     for (int i = 0; i < ForumTopicPolicy.ICON_COLORS.length; i++) {
       final int color = ForumTopicPolicy.ICON_COLORS[i];
-      TextView choice = button(
-        "●",
-        () -> {
-          if (form != null && form.setColor(color)) {
-            updateForm();
-          }
+      ColorChoice choice = new ColorChoice(context(), color);
+      choice.setOnClickListener(v -> {
+        if (form != null && form.setColor(color)) {
+          updateForm();
         }
-      );
-      choice.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 26);
-      choice.setPadding(0, 0, 0, 0);
-      choice.setTextColor(0xff000000 | color);
-      // These six RGBs are TDLib's topic colors, not theme colors.
-      removeThemeListenerByTarget(choice);
+      });
       choice.setContentDescription(Lang.getString(colorLabels[i]));
       colorButtons.add(choice);
       colors.addView(choice, new LinearLayout.LayoutParams(Screen.dp(48), Screen.dp(48)));
@@ -452,6 +446,7 @@ public final class ForumTopicEditController
     pickerHeader.addView(separator, new LinearLayout.LayoutParams(-1, Screen.dp(12)));
     LinearLayout iconTitle = new LinearLayout(context());
     iconTitle.setGravity(Gravity.CENTER_VERTICAL);
+    iconTitle.setMinimumHeight(Screen.dp(48));
     iconTitle.setPaddingRelative(Screen.dp(20), 0, Screen.dp(8), 0);
     iconHeading = label(15, ColorId.textLink);
     iconHeading.setTypeface(Fonts.getRobotoMedium());
@@ -465,7 +460,7 @@ public final class ForumTopicEditController
     info.setBackground(Theme.transparentSelector());
     addThemeInvalidateListener(info);
     iconTitle.addView(info, new LinearLayout.LayoutParams(Screen.dp(48), Screen.dp(48)));
-    pickerHeader.addView(iconTitle, new LinearLayout.LayoutParams(-1, Screen.dp(48)));
+    pickerHeader.addView(iconTitle, new LinearLayout.LayoutParams(-1, -2));
     pickerStatus = label(14, ColorId.textLight);
     pickerStatus.setGravity(Gravity.CENTER);
     pickerStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -610,10 +605,9 @@ public final class ForumTopicEditController
       );
       preview.setEnabled(editable && !form.general);
       for (int i = 0; i < colorButtons.size(); i++) {
-        TextView choice = colorButtons.get(i);
+        ColorChoice choice = colorButtons.get(i);
         choice.setEnabled(editable);
         choice.setSelected(form.color() == ForumTopicPolicy.ICON_COLORS[i]);
-        choice.setText(choice.isSelected() ? "◉" : "●");
       }
     }
     error.setText(message);
@@ -1456,6 +1450,42 @@ public final class ForumTopicEditController
   }
 
   /** Uses the same custom-emoji Text/receiver pipeline as topic rows, with selector semantics. */
+  @me.vkryl.annotation.MadeByLLM(value = "gpt-6", id = "forum-topic-ui-polish")
+  private final class ColorChoice extends View {
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int color;
+
+    ColorChoice (Context context, int color) {
+      super(context);
+      this.color = 0xff000000 | color;
+      setFocusable(true);
+      setBackground(Theme.fillingSelector());
+      addThemeInvalidateListener(this);
+    }
+
+    @Override protected void onDraw (Canvas canvas) {
+      super.onDraw(canvas);
+      float centerX = getWidth() / 2f;
+      float centerY = getHeight() / 2f;
+      paint.setStyle(Paint.Style.FILL);
+      paint.setColor(color);
+      canvas.drawCircle(centerX, centerY, Screen.dp(9), paint);
+      if (isSelected()) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Screen.dp(2));
+        paint.setColor(Theme.getColor(ColorId.iconActive));
+        canvas.drawCircle(centerX, centerY, Screen.dp(14), paint);
+      }
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo (AccessibilityNodeInfo info) {
+      super.onInitializeAccessibilityNodeInfo(info);
+      info.setClassName(RadioButton.class.getName());
+      info.setCheckable(true);
+      info.setChecked(isSelected());
+    }
+  }
+
   private final class IconCell extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path tail = new Path();

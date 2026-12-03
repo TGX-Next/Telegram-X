@@ -247,7 +247,9 @@ public final class ForumTopicProfileController
     Views.applyBottomInset(scroll, inset);
   }
 
-  @Override protected View onCreateView (Context context) {
+  @Override
+  @me.vkryl.annotation.MadeByLLM(value = "gpt-6", id = "forum-topic-ui-polish")
+  protected View onCreateView (Context context) {
     headerCell = new ChatHeaderView(context, tdlib, this);
     headerCell.initWithController(this, true);
     headerCell.setInnerMargins(Screen.dp(56), Screen.dp(147));
@@ -289,10 +291,17 @@ public final class ForumTopicProfileController
     content.addView(profile);
     actions = new LinearLayout(context);
     actions.setOrientation(LinearLayout.VERTICAL);
+    ViewSupport.setThemedBackground(actions, ColorId.filling, this);
     profile.addView(actions, new LinearLayout.LayoutParams(-1, -2));
     group = setting(SettingView.TYPE_INFO, R.drawable.baseline_group_24);
     group.setOnClickListener(v -> tdlib.ui().openChatProfile(this, getChatId(), null, null));
     actions.addView(group);
+    View separator = new View(context);
+    ViewSupport.setThemedBackground(separator, ColorId.separator, this);
+    LinearLayout.LayoutParams separatorParams =
+      new LinearLayout.LayoutParams(-1, Screen.separatorSize());
+    separatorParams.setMarginStart(Screen.dp(73));
+    actions.addView(separator, separatorParams);
     notifications = setting(SettingView.TYPE_INFO, R.drawable.baseline_notifications_24);
     notifications.setName(R.string.Notifications);
     notifications.setOnClickListener(v -> {
@@ -301,11 +310,12 @@ public final class ForumTopicProfileController
       }
     });
     LinearLayout.LayoutParams notificationParams = new LinearLayout.LayoutParams(-1, Screen.dp(76));
-    notificationParams.topMargin = Screen.dp(12);
-    notificationParams.bottomMargin = Screen.dp(12);
     actions.addView(notifications, notificationParams);
     state = text(14, ColorId.textLight);
+    state.setMinimumHeight(Screen.dp(48));
     state.setPadding(pad, Screen.dp(12), pad, Screen.dp(12));
+    state.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    state.setBackground(Theme.transparentSelector());
     state.setOnClickListener(v -> retryMetadata());
     profile.addView(state, new LinearLayout.LayoutParams(-1, -2));
     createLinkRow(profile);
@@ -329,6 +339,7 @@ public final class ForumTopicProfileController
     materialState.setGravity(Gravity.CENTER);
     materialState.setMinHeight(Screen.dp(64));
     materialState.setPadding(pad, pad, pad, pad);
+    materialState.setBackground(Theme.transparentSelector());
     materialState.setOnClickListener(v -> refreshMaterials());
     content.addView(materialState, new LinearLayout.LayoutParams(-1, -2));
     materialFrame = new RtlViewPager(context);
@@ -588,7 +599,9 @@ public final class ForumTopicProfileController
       headerCell.setNoStatus(true);
     }
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics")
-    state.setEnabled(!terminal && metadataError != null && !busy);
+    boolean canRetry = !terminal && metadataError != null && !busy;
+    state.setClickable(canRetry);
+    state.setFocusable(canRetry);
     // endregion
     state.setText(
       Lang.getString(
@@ -1128,6 +1141,9 @@ public final class ForumTopicProfileController
       unknown |= category.availability == ForumTopicMedia.Availability.UNKNOWN;
     }
     materialState.setVisibility(visible.isEmpty() || failed || unknown ? View.VISIBLE : View.GONE);
+    boolean canRetry = failed || !loading && unknown;
+    materialState.setClickable(canRetry);
+    materialState.setFocusable(canRetry);
     materialState.setText(
       Lang.getString(
         failed ? tdlib.isConnected() ?

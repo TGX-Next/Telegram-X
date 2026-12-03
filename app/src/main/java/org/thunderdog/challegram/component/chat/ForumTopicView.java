@@ -64,6 +64,12 @@ import tgx.td.Td;
     "PR #1095"
 )
 public final class ForumTopicView extends View {
+  // Keep the icon, title and preview in separate columns, like a conversation row.
+  private static final int ROW_INSET = 14;
+  private static final int ROW_ICON_SIZE = 36;
+  private static final int ROW_ICON_GAP = 12;
+  private static final int SELECTION_INSET = 32;
+
   private final Tdlib tdlib;
   private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
   private final Path path = new Path();
@@ -83,7 +89,7 @@ public final class ForumTopicView extends View {
   private Drawable delivery;
   private int deliveryColor = ColorId.iconLight;
   private int counterColumns = 1;
-  private float counterWidth, firstHeight, secondHeight;
+  private float counterWidth, firstHeight, secondHeight, timeWidth;
   private boolean wrapStates;
 
   public ForumTopicView (Context context, Tdlib tdlib) {
@@ -189,14 +195,15 @@ public final class ForumTopicView extends View {
     for (String label : counters) {
       counterWidth = Math.max(counterWidth, paint.measureText(label) + Screen.dp(10));
     }
-    float available = Math.max(Screen.dp(48), (width - Screen.dp(selectionMode ? 72 : 32)) * .52f);
+    float textWidth = width - textStart(selectionMode ? 1f : 0f) - Screen.dp(ROW_INSET);
+    float available = Math.max(Screen.dp(48), textWidth * .52f);
     counterColumns = counters.isEmpty() ? 1 :
       Math.max(1, Math.min(counters.size(), (int) (available / (counterWidth + Screen.dp(3)))));
     firstHeight = Math.max(scaled(24), Screen.dp(24));
     setPaint(12, Theme.textDecentColor(), false);
-    float timeAndDelivery =
-      paint.measureText(time) + Screen.dp(time.isEmpty() ? 0 : 4) +
-        Screen.dp(delivery != null ? 18 : 0);
+    timeWidth = paint.measureText(time);
+    float timeAndDelivery = timeWidth + Screen.dp(time.isEmpty() ? 0 : 4) +
+      Screen.dp(delivery != null ? 18 : 0);
     wrapStates = !stateIcons.isEmpty() &&
       timeAndDelivery + Screen.dp(18 * stateIcons.size()) > available;
     if (wrapStates) {
@@ -214,13 +221,20 @@ public final class ForumTopicView extends View {
     );
   }
 
+  private float textStart (float selectionFactor) {
+    return Screen.dp(ROW_INSET) + Screen.dp(ROW_ICON_SIZE) + Screen.dp(ROW_ICON_GAP) +
+      Screen.dp(SELECTION_INSET) * selectionFactor;
+  }
+
+  @me.vkryl.annotation.MadeByLLM(value = "gpt-6", id = "forum-topic-ui-polish")
   private void prepareText (int width, float timeAndDelivery) {
     if (topic == null) {
       titleLine = previewLine = "";
       return;
     }
     // Prepare for the destination width once; the selection animator only moves/clips it.
-    float start = Screen.dp(selectionMode ? 50 : 14), end = width - Screen.dp(14);
+    float start = textStart(selectionMode ? 1f : 0f);
+    float end = width - Screen.dp(ROW_INSET);
     float statesWidth = Screen.dp(18 * stateIcons.size());
     float trailing =
       end - (wrapStates ? Math.max(timeAndDelivery, statesWidth) : timeAndDelivery + statesWidth);
@@ -228,7 +242,7 @@ public final class ForumTopicView extends View {
     titleLine = TextUtils.ellipsize(
       topic.info.name.replace('\n', ' '),
       paint,
-      Math.max(0, trailing - Screen.dp(12) - start - scaled(20)),
+      Math.max(0, trailing - Screen.dp(6) - start),
       TextUtils.TruncateAt.END
     )
       .toString();
@@ -304,9 +318,11 @@ public final class ForumTopicView extends View {
       } else if (message.id <= topic.lastReadOutboxMessageId) {
         delivery = read;
         deliveryLabel = R.string.ForumDeliveryRead;
+        deliveryColor = ColorId.ticksRead;
       } else {
         delivery = sent;
         deliveryLabel = R.string.ForumDeliverySent;
+        deliveryColor = ColorId.ticks;
       }
     }
     ArrayList<String> status = new ArrayList<>();
@@ -374,7 +390,8 @@ public final class ForumTopicView extends View {
   private void updateTopicEmoji (TdApi.ForumTopic topic) {
     long nextEmoji = !topic.info.isGeneral &&
       topic.info.icon != null ? topic.info.icon.customEmojiId : 0;
-    float size = pickerTile ? Screen.dp(48) : scaled(20);
+    int iconSize = pickerTile ? 48 : ROW_ICON_SIZE;
+    float size = Screen.dp(iconSize);
     if (emojiId != nextEmoji || emojiSize != size) {
       clearEmoji();
       emojiId = nextEmoji;
@@ -397,10 +414,7 @@ public final class ForumTopicView extends View {
             emoji,
             null,
             (int) size * 2,
-            Paints.robotoStyleProvider(
-              (pickerTile ? 48 : 20) *
-                Math.max(1f, getResources().getConfiguration().fontScale)
-            ),
+            Paints.robotoStyleProvider(iconSize),
             TextColorSets.WHITE,
             (text, media) -> {
       if (text == customEmoji) {
@@ -479,6 +493,7 @@ public final class ForumTopicView extends View {
       c.restoreToCount(save);
     } else {
       float r = size / 2;
+      paint.setStyle(Paint.Style.FILL);
       paint.setColor(0xff000000 | (topic.info.icon != null ? topic.info.icon.color : 0x6fb9f0));
       DrawAlgorithms.drawRoundRect(c, r/2, cx-r, cy-r, cx+r, cy+r-1, paint);
       path.reset();
@@ -487,7 +502,8 @@ public final class ForumTopicView extends View {
       path.lineTo(cx, cy+r-size*.15f);
       path.close();
       c.drawPath(path, paint);
-      setPaint(pickerTile ? 25 : 13, 0xffffffff, true);
+      setPaint(pickerTile ? 25 : 20, 0xffffffff, true);
+      paint.setTextSize(Screen.dp(pickerTile ? 25 : 20));
       paint.setTextAlign(Paint.Align.CENTER);
       c.drawText(iconInitial, cx, cy-(paint.ascent()+paint.descent())/2, paint);
     }
@@ -511,7 +527,9 @@ public final class ForumTopicView extends View {
       return;
     }
     boolean rtl = Lang.rtl();
-    float start = Screen.dp(14) + Screen.dp(36) * selectionFactor, end = getWidth()-Screen.dp(14);
+    float iconStart = Screen.dp(ROW_INSET) + Screen.dp(SELECTION_INSET) * selectionFactor;
+    float start = textStart(selectionFactor);
+    float end = getWidth() - Screen.dp(ROW_INSET);
     float cy1 = Screen.dp(9) + firstHeight/2, cy2 = Screen.dp(9) + firstHeight + secondHeight/2;
     if (selectionFactor > 0) {
       float cx = x(Screen.dp(24), rtl), cy = getHeight()/2f, r = Screen.dp(10);
@@ -533,8 +551,7 @@ public final class ForumTopicView extends View {
       paint.setStyle(Paint.Style.FILL);
       paint.setAlpha(255);
     }
-    setPaint(12, Theme.textDecentColor(), false);
-    float timeWidth = paint.measureText(time), slot = Screen.dp(18);
+    float slot = Screen.dp(18);
     float trailing = end-timeWidth;
     float timeCy = wrapStates ? Screen.dp(9) + scaled(14)/2 : cy1;
     text(c, time, trailing, end, timeCy, 12, Theme.textDecentColor(), false, rtl);
@@ -552,11 +569,11 @@ public final class ForumTopicView extends View {
       icon(c, stateIcons.get(i), statesStart, statesCy, Screen.dp(16), ColorId.iconLight, rtl);
     }
     trailing = Math.min(trailing, statesStart);
-    topicIcon(c, start, cy1, rtl);
+    topicIcon(c, iconStart, getHeight() / 2f, rtl);
     text(
       c,
       titleLine,
-      start+scaled(20)+Screen.dp(6),
+      start,
       trailing-Screen.dp(6),
       cy1,
       17,
@@ -593,7 +610,7 @@ public final class ForumTopicView extends View {
         y+chipHeight,
         paint
       );
-      setPaint(11, Theme.badgeTextColor(), true);
+      setPaint(11, Theme.getColor(muted ? ColorId.badgeMutedText : ColorId.badgeText), true);
       paint.setTextAlign(Paint.Align.CENTER);
       c.drawText(
         counters.get(i),
