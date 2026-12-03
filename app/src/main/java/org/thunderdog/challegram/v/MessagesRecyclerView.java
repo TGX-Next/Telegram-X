@@ -577,7 +577,8 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
               lastAlpha = drawAlpha;
               continue;
             }
-            if (isLast) {
+            // A floating date belongs at the header once the list scrolls under it.
+            if (isLast && viewTop < topOffset) { // @MadeByLLM("gpt-6")
               Object tag = msg.getTag();
               if (tag != null) {
                 TGMessage tagMsg = (TGMessage) tag;

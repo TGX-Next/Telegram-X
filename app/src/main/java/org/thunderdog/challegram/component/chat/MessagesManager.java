@@ -624,6 +624,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   public void destroy (ViewController<?> context) {
+    replaceHistoryOnLoad = false;
     pendingNavigationDirection = 0;
     resetScroll();
     returnToMessageIds = null;
@@ -981,6 +982,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   public void resetByMessage (MessageId highlightMessageId, int highlightMode) {
     stopScroll();
+    replaceHistoryOnLoad = false;
     pendingNavigationDirection = 0;
     clearHeaderMessage();
     this.highlightMessageId = highlightMessageId;
@@ -989,7 +991,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   public void loadFromStart () {
-    loadFromStart(new MessageId(loader.getChatId(), 0), null);
+    loadFromStart(false);
   }
 // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
 
@@ -1064,9 +1066,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
 
     stopScroll();
-    if (loader.canLoadBottom()) {
-      loadFromStart();
-      pendingNavigationDirection = 1;
+    if (replaceHistoryOnLoad || loader.canLoadBottom()) {
+      if (!replaceHistoryOnLoad || !loader.isLoading()) {
+        loadFromStart(true);
+      }
     } else {
       scrollToBottom(true);
     }
@@ -1280,12 +1283,17 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   // Private Loaders
 
-  private void loadFromStart (MessageId fromId, TGMessage startMessage) {
+  @me.vkryl.annotation.MadeByLLM(value = "gpt-6", id = "latest-message-flicker")
+  private void loadFromStart (boolean animate) {
     stopScroll();
-    pendingNavigationDirection = 0;
-    adapter.reset(startMessage);
-    scrollToPositionWithOffsetImpl(0, 0);
-    loader.loadFromStart(fromId);
+    // Keep the current rows drawable until the latest history can replace them in one frame.
+    replaceHistoryOnLoad = animate;
+    pendingNavigationDirection = animate ? 1 : 0;
+    if (!animate) {
+      adapter.reset(null);
+      scrollToPositionWithOffsetImpl(0, 0);
+    }
+    loader.loadFromStart(new MessageId(loader.getChatId(), 0));
     viewMessages(false);
   }
 
@@ -1419,6 +1427,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         if (mode == MessagesLoader.MODE_REPEAT_INITIAL) {
           adapter.resetMessages(items);
         } else {
+          if (replaceHistoryOnLoad) {
+            replaceHistoryOnLoad = false;
+            adapter.reset(null);
+          }
           insertExtraSponsoredMessages(items, true);
           adapter.addMessages(items, true);
         }
@@ -2328,7 +2340,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (!message.isOutgoing()) {
       controller.checkSwitchPm(message.getMessage());
     }
-    if (!loader.canLoadBottom()) {
+    if (!replaceHistoryOnLoad && !loader.canLoadBottom()) {
       boolean atBottom = manager.findFirstVisibleItemPosition() == 0;
       TGMessage bottomMessage = adapter.getBottomMessage();
       if (bottomMessage != null && bottomMessage.combineWith(message.getMessage(), true)) {
@@ -3492,6 +3504,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   private int loadedNavigationDirection;
   private OneShotPreDrawListener navigationScroll;
   // endregion
+  private boolean replaceHistoryOnLoad;
 
   private void stopScroll () {
     if (navigationScroll != null) {
