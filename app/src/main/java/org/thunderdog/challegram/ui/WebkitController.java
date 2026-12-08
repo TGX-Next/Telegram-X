@@ -138,7 +138,9 @@ public class WebkitController<T> extends ViewController<T> {
   @Override
   public void destroy () {
     super.destroy();
-    webView.destroy();
+    if (webView != null) {
+      webView.destroy();
+    }
   }
 
   @Override

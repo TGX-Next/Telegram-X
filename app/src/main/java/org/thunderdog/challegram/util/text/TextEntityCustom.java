@@ -21,6 +21,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.ui.HashtagChatController;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.config.Config;
@@ -89,7 +90,17 @@ public class TextEntityCustom extends TextEntity {
   private TdApi.RichTextIcon icon;
   private TdApi.RichTextCustomEmoji emoji;
   private TdApi.RichTextMathematicalExpression mathematicalExpression;
+  private TdApi.TextEntity spoiler;
   private String copyLink;
+
+  void setSpoiler (TdApi.TextEntity spoiler) {
+    this.spoiler = spoiler;
+  }
+
+  @Override
+  public String formula () {
+    return mathematicalExpression != null ? mathematicalExpression.expression : null;
+  }
 
   public TextEntityCustom (@Nullable ViewController<?> context, @Nullable Tdlib tdlib, String in, int offset, int end, int flags, @Nullable TdlibUi.UrlOpenParameters openParameters) {
     this(context, tdlib, (flags & FLAG_BOLD) != 0 && Text.needFakeBold(in), offset, end, flags, openParameters);
@@ -179,6 +190,9 @@ public class TextEntityCustom extends TextEntity {
     if (emoji != null) {
       copy.setEmoji(emoji);
     }
+    copy.setLink(linkOffset, linkLength, linkType, link, linkCached);
+    copy.spoiler = spoiler;
+    copy.button = button;
     if (mathematicalExpression != null) {
       copy.setMathematicalExpression(mathematicalExpression);
     }
@@ -195,21 +209,20 @@ public class TextEntityCustom extends TextEntity {
     } else if (linkType == LINK_TYPE_REFERENCE) {
       colorSet = TextColorSets.InstantView.REFERENCE;
     } else if (linkType == LINK_TYPE_BUTTON) {
-      // TODO: similar to TextColorSets.InstantView.REFERENCE
       colorSet = switch (button.style.getConstructor()) {
         case TdApi.ButtonStyleLink.CONSTRUCTOR ->
           null;
         case TdApi.ButtonStyleDanger.CONSTRUCTOR ->
-          TextColorSets.InstantView.REFERENCE; // TODO: red
+          TextColorSets.Regular.NEGATIVE;
         case TdApi.ButtonStyleDefault.CONSTRUCTOR ->
-          TextColorSets.InstantView.REFERENCE; // TODO: default style
+          defaultColorSet;
         case TdApi.ButtonStylePrimary.CONSTRUCTOR ->
-          TextColorSets.InstantView.REFERENCE; // TODO: dark blue
+          TextColorSets.Regular.LINK;
         case TdApi.ButtonStyleSuccess.CONSTRUCTOR ->
-          TextColorSets.InstantView.REFERENCE; // TODO: green
+          TextColorSets.Regular.SECURE;
         default -> {
           Td.assertButtonStyle_4f30e8d0();
-          throw Td.unsupported(button.type);
+          throw Td.unsupported(button.style);
         }
       };
     } else if (BitwiseUtils.hasFlag(flags, FLAG_MARKED)) {
@@ -220,10 +233,11 @@ public class TextEntityCustom extends TextEntity {
       colorSet = null;
     }
     if (linkCached) {
-      int backgroundColorId = (colorSet != null ? colorSet : defaultColorSet).backgroundColorId(false);
+      TextColorSet base = colorSet != null ? colorSet : defaultColorSet;
+      int backgroundColorId = base.backgroundColorId(false);
       if (backgroundColorId == 0) {
-        if (cachedLinkSet == null || cachedLinkSet.originalColorSet() != defaultColorSet) {
-          cachedLinkSet = new TextColorSetOverride(defaultColorSet) {
+        if (cachedLinkSet == null || cachedLinkSet.originalColorSet() != base) {
+          cachedLinkSet = new TextColorSetOverride(base) {
             @Override
             public int backgroundColor (boolean isPressed) {
               return super.backgroundColor(true);
@@ -253,12 +267,12 @@ public class TextEntityCustom extends TextEntity {
 
   @Override
   public boolean isCustomEmoji () {
-    return false;
+    return emoji != null;
   }
 
   @Override
   public long getCustomEmojiId () {
-    return 0;
+    return emoji == null ? 0 : emoji.customEmojiId;
   }
 
   @Override
@@ -268,7 +282,7 @@ public class TextEntityCustom extends TextEntity {
 
   @Override
   public boolean hasMedia () {
-    return isIcon();
+    return isIcon() || isCustomEmoji();
   }
 
   @Override
@@ -321,7 +335,7 @@ public class TextEntityCustom extends TextEntity {
 
   @Override
   public TdApi.TextEntity getSpoiler () {
-    return null;
+    return spoiler;
   }
 
   @Override
@@ -382,6 +396,36 @@ public class TextEntityCustom extends TextEntity {
   @Override
   public void performClick (View view, Text text, TextPart part, @Nullable Text.ClickCallback callback, boolean isFromLongPressMenu) {
     switch (linkType) {
+      case LINK_TYPE_MENTION:
+        context.tdlib().ui().openPublicChat(context, link, openParameters);
+        break;
+      case LINK_TYPE_MENTION_NAME:
+        context.tdlib().ui().openPrivateProfile(context, Long.parseLong(link), openParameters);
+        break;
+      case LINK_TYPE_BOT_COMMAND:
+        if (callback != null) {
+          callback.onCommandClick(view, text, part, link, false);
+        }
+        break;
+      case LINK_TYPE_BANK_CARD_NUMBER:
+        context.tdlib().ui().openCardNumber(context, link);
+        break;
+      case LINK_TYPE_TON_ADDRESS:
+        context.tdlib().ui().openTonAddress(context, link);
+        break;
+      case LINK_TYPE_DATE_TIME:
+        Intents.openDate(Integer.parseInt(link));
+        break;
+      case LINK_TYPE_HASHTAG:
+      case LINK_TYPE_CASHTAG: {
+        if (callback == null || !callback.onHashtagClick(link)) {
+          HashtagChatController controller = new HashtagChatController(context.context(), tdlib);
+          controller.setArguments(new HashtagChatController.Arguments(
+            null, context.getChatId(), link, null, false));
+          context.context().navigation().navigateTo(controller);
+        }
+        break;
+      }
       case LINK_TYPE_EMAIL: {
         if (callback == null || !callback.onEmailClick(link)) {
           Intents.sendEmail(link);
@@ -416,8 +460,9 @@ public class TextEntityCustom extends TextEntity {
         break;
       }
       case LINK_TYPE_REFERENCE: {
-        if (callback == null || !(callback.onReferenceClick(view, link, referenceAnchorName, this.openParameters(view, text, part, isFromLongPressMenu))) || callback.onAnchorClick(view, link)) {
-          // TODO open pop-up with ${referenceText}?
+        if (callback != null && !callback.onReferenceClick(view, link, referenceAnchorName,
+            this.openParameters(view, text, part, isFromLongPressMenu))) {
+          callback.onAnchorClick(view, referenceAnchorName);
         }
         break;
       }
@@ -508,6 +553,9 @@ public class TextEntityCustom extends TextEntity {
   @Override
   public boolean equals (TextEntity bRaw, int compareMode, @Nullable String originalText) {
     TextEntityCustom b = (TextEntityCustom) bRaw;
+    if (compareMode == COMPARE_MODE_SPOILER) {
+      return spoiler != null && spoiler == b.spoiler;
+    }
     if (isClickable() != b.isClickable()) {
       return false;
     }

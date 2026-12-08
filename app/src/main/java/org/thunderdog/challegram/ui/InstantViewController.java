@@ -453,7 +453,7 @@ public class InstantViewController extends ViewController<InstantViewController.
     mediaBlocks.clear();
     for (ListItem item : adapter.getItems()) {
       PageBlock block = (PageBlock) item.getData();
-      if (block instanceof PageBlockMedia && ((PageBlockMedia) block).bindToList(this, getDisplayUrl(), mediaBlocks)) {
+      if (block instanceof PageBlockMedia && ((PageBlockMedia) block).bindToList(getDisplayUrl(), mediaBlocks)) {
         mediaBlocks.add((PageBlockMedia) block);
       }
     }
@@ -475,7 +475,7 @@ public class InstantViewController extends ViewController<InstantViewController.
     ArrayList<ListItem> items = new ArrayList<>(blocks.size());
     ArrayList<PageBlockMedia> mediaBlocks = new ArrayList<>();
     for (PageBlock block : blocks) {
-      if (block instanceof PageBlockMedia && ((PageBlockMedia) block).bindToList(this, getDisplayUrl(), mediaBlocks)) {
+      if (block instanceof PageBlockMedia && ((PageBlockMedia) block).bindToList(getDisplayUrl(), mediaBlocks)) {
         mediaBlocks.add((PageBlockMedia) block);
       }
       items.add(new ListItem(block.getRelatedViewType()).setData(block));

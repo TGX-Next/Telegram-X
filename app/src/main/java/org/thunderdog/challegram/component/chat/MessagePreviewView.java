@@ -29,6 +29,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.attach.MediaToReplacePickerManager;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.data.ContentPreview;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.helper.LinkPreview;
 import org.thunderdog.challegram.loader.ComplexReceiver;
 import org.thunderdog.challegram.receiver.RefreshRateLimiter;
@@ -378,8 +379,8 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
 
     if (forcedContentPreview != null) {
       this.contentPreview = forcedContentPreview;
-    } else if (!Td.isEmpty(data.quote)) {
-      this.contentPreview = new ContentPreview(data.quote.text, false);
+    } else if (TD.hasQuote(data.quote)) {
+      this.contentPreview = new ContentPreview(TD.quotePreview(data.quote.text, data.quote.richTexts), false);
     } else {
       this.contentPreview = ContentPreview.getChatListPreview(tdlib, data.message.chatId, data.messageDeleted ? null : data.message, true);
     }
@@ -530,7 +531,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
     TdlibAccentColor accentColor = data.accentColor();
 
     Drawable drawable;
-    if (!Td.isEmpty(data.quote)) {
+    if (TD.hasQuote(data.quote)) {
       @ColorId int colorId = ColorId.messageAuthor;
       if (accentColor != null) {
         long complexColor = accentColor.getNameComplexColor();

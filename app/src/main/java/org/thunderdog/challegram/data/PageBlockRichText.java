@@ -105,6 +105,18 @@ public class PageBlockRichText extends PageBlock {
   // <p>: margin: 0 21px 12px;
 
   // Title of the page.
+  public PageBlockRichText (
+    ViewController<?> context, TdApi.PageBlockSectionHeading heading, int quoteLevel,
+    @Nullable TdlibUi.UrlOpenParameters openParameters
+  ) {
+    super(context, heading, quoteLevel);
+    paddingTop = 12f;
+    paddingBottom = 6f;
+    setText(new TdApi.RichTextBold(heading.text), Paints.robotoStyleProvider(30f -
+      2f * Math.max(1, Math.min(6, heading.size))), TextColorSets.InstantView.NORMAL,
+      openParameters);
+  }
+
   public PageBlockRichText (ViewController<?> context, TdApi.PageBlockTitle title, int quoteLevel, boolean isFirst, boolean hasKicker, @Nullable TdlibUi.UrlOpenParameters openParameters) {
     super(context, title, quoteLevel);
     setText(new TdApi.RichTextBold(title.title), getTitleProvider(), TextColorSets.InstantView.TITLE, openParameters);
@@ -241,8 +253,27 @@ public class PageBlockRichText extends PageBlock {
     setText(details.header, getParagraphProvider(), TextColorSets.InstantView.NORMAL, Text.FLAG_ARTICLE, openParameters);
   }
 
+  private TextWrapper quoteExcerpt, collapseQuote;
+
+  void setExpandableQuote (TdlibUi.UrlOpenParameters parameters) {
+    quoteExcerpt = text.setMaxLines(3);
+    setText(new TdApi.RichTextPlain(Lang.getString(R.string.ShowLessStickers)),
+      getParagraphProvider(), TextColorSets.InstantView.NORMAL, parameters);
+    collapseQuote = text;
+    text = quoteExcerpt;
+  }
+
+  public boolean isDetailsOpen () {
+    return detailsOpened != null && detailsOpened.getValue();
+  }
+
   public boolean toggleDetailsOpened () {
-    return detailsOpened.toggleValue(true);
+    boolean expanded = detailsOpened.toggleValue(true);
+    if (quoteExcerpt != null) {
+      text = expanded ? collapseQuote : quoteExcerpt;
+      invalidateHeight(null);
+    }
+    return expanded;
   }
 
   @Override
@@ -253,6 +284,32 @@ public class PageBlockRichText extends PageBlock {
   public PageBlockRichText (ViewController<?> context, TdApi.PageBlockList list, int quoteLevel, @Nullable TdlibUi.UrlOpenParameters openParameters) {
     super(context, list, quoteLevel);
     setText(new TdApi.RichTextPlain(""), getParagraphProvider(), TextColorSets.InstantView.NORMAL, openParameters);
+  }
+
+  void setDraftEntities (TdApi.FormattedText draft, TdlibUi.UrlOpenParameters parameters) {
+    text.setEntities(TextEntity.valueOf(context.tdlib(), draft.text, draft.entities, parameters),
+      (wrapper, layout, media) -> invalidateDraftMedia());
+  }
+
+  private TGMessageRich source;
+  private void invalidateDraftMedia () {
+    for (View view : currentViews) {
+      if (view instanceof PageBlockView) {
+        ((PageBlockView) view).invalidateIconsContent(this);
+      }
+    }
+  }
+
+
+  @Override
+  protected void bindMessage (TGMessageRich source, boolean rtl) {
+    this.source = source;
+    if (text != null) {
+      text.setClickCallback(source);
+      if (rtl) {
+        text.addTextFlags(Text.FLAG_ALIGN_RIGHT);
+      }
+    }
   }
 
   private boolean forceBackground;
@@ -426,7 +483,7 @@ public class PageBlockRichText extends PageBlock {
 
   @Override
   public int getChildAnchorTop (@NonNull String anchor, int viewWidth) {
-    Text text = this.text != null ? this.text.get(viewWidth) : null;
+    Text text = this.text != null ? this.text.getCurrent() : null;
     if (text != null) {
       int lineIndex = text.findAnchorLineIndex(anchor);
       if (lineIndex > 0) {
@@ -652,7 +709,7 @@ public class PageBlockRichText extends PageBlock {
         textLeft += (avatarSize + (forceBackground ? avatarPadding / 2 : avatarPadding)) * subtitleFactor;
         Views.restore(c, restoreCount);
       }
-      text.draw(c, textLeft, textEndX, 0,  textTop, null, 1f, iconReceiver);
+      text.draw(c, textLeft, textEndX, 0,  textTop, source != null ? source.getTextColorSet() : null, 1f, iconReceiver);
       if (subtitle != null) {
         subtitle.draw(c, textLeft, textEndX, 0, textTop + text.getHeight(), null, subtitleVisible != null ? subtitleVisible.getFloatValue() * .8f : .8f);
       }

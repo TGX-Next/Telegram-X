@@ -563,7 +563,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     switch (message.replyTo.getConstructor()) {
       case TdApi.MessageReplyToMessage.CONSTRUCTOR: {
         TdApi.MessageReplyToMessage replyToMessage = (TdApi.MessageReplyToMessage) message.replyTo;
-        if (!Td.isEmpty(replyToMessage.quote) && replyToMessage.quote.isManual) {
+        if (TD.hasQuote(replyToMessage.quote) && replyToMessage.quote.isManual) {
           cornerDrawable = Drawables.load(R.drawable.baseline_format_quote_close_18);
         } else {
           cornerDrawable = null;
@@ -572,14 +572,16 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
           handleOrigin(replyToMessage.origin);
         }
         this.pollOptionId = replyToMessage.pollOptionId;
-        if (!Td.isEmpty(replyToMessage.quote) || replyToMessage.content != null) {
+        if (TD.hasQuote(replyToMessage.quote) || replyToMessage.content != null) {
           this.quote = replyToMessage.quote;
-          TdApi.Message fakeMessage = TD.newFakeMessage(replyToMessage.chatId, sender, replyToMessage.content == null ? new TdApi.MessageText(replyToMessage.quote.text, null, null) : replyToMessage.content);
+          TdApi.FormattedText excerpt = TD.hasQuote(quote) ? TD.quotePreview(quote.text, quote.richTexts) : null;
+          TdApi.Message fakeMessage = TD.newFakeMessage(replyToMessage.chatId, sender,
+            replyToMessage.content == null ? new TdApi.MessageText(excerpt, null, null) : replyToMessage.content);
           fakeMessage.id = replyToMessage.messageId;
 
           ContentPreview contentPreview = ContentPreview.getChatListPreview(tdlib, fakeMessage.chatId, fakeMessage, true);
-          if (!Td.isEmpty(replyToMessage.quote)) {
-            contentPreview = new ContentPreview(contentPreview, replyToMessage.quote.text);
+          if (excerpt != null) {
+            contentPreview = new ContentPreview(contentPreview, excerpt);
           }
           MediaPreview mediaPreview = replyToMessage.content != null ? newMediaPreview(replyToMessage.chatId, replyToMessage.content) : null;
           this.content = new ContentPreview(translatedText, contentPreview);
@@ -1020,8 +1022,8 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     currentMessage = msg;
     MediaPreview mediaPreview = newMediaPreview(msg.chatId, msg.content);
     ContentPreview contentPreview = ContentPreview.getChatListPreview(tdlib, msg.chatId, msg, true);
-    if (!Td.isEmpty(quote)) {
-      contentPreview = new ContentPreview(contentPreview, quote.text);
+    if (TD.hasQuote(quote)) {
+      contentPreview = new ContentPreview(contentPreview, TD.quotePreview(quote.text, quote.richTexts));
     } else if (!StringUtils.isEmpty(pollOptionId) && msg.content.getConstructor() == TdApi.MessagePoll.CONSTRUCTOR) {
       TdApi.MessagePoll poll = (TdApi.MessagePoll) msg.content;
       TdApi.PollOption option = null;

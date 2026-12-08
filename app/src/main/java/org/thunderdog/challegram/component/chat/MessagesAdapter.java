@@ -27,6 +27,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.data.TGMessage;
+import org.thunderdog.challegram.data.TGMessageRich;
 import org.thunderdog.challegram.data.TGMessageBotInfo;
 import org.thunderdog.challegram.data.TGMessageMedia;
 import org.thunderdog.challegram.data.TGMessagePoll;
@@ -206,13 +207,26 @@ public class MessagesAdapter extends RecyclerView.Adapter<MessagesHolder> {
     return getMessage(0);
   }
 
+  public TGMessage getBottomHistoryMessage () {
+    int index = 0;
+    TGMessage message = getMessage(index);
+    while (message instanceof TGMessageRich && message.isFakeMessage()) {
+      message = getMessage(++index);
+    }
+    return message;
+  }
+
+  private static boolean isHistoryMessage (TGMessage message) {
+    return !message.isSponsoredMessage() && !(message instanceof TGMessageRich && message.isFakeMessage());
+  }
+
   public TGMessage getBottomActiveMessage () {
-    int index = indexOfMessage(m -> !m.isSponsoredMessage());
+    int index = indexOfMessage(MessagesAdapter::isHistoryMessage);
     return getMessage(index);
   }
 
   public TGMessage getTopActiveMessage () {
-    int index = indexOfMessageReverse(m -> !m.isSponsoredMessage());
+    int index = indexOfMessageReverse(MessagesAdapter::isHistoryMessage);
     return getMessage(index);
   }
 

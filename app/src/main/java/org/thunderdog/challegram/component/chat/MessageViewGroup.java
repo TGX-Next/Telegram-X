@@ -22,19 +22,27 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.thunderdog.challegram.data.TGMessageRich;
+import org.thunderdog.challegram.ui.ListItem;
+import org.thunderdog.challegram.ui.SettingsAdapter;
+import java.util.List;
+
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.loader.gif.GifReceiver;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.support.ViewSupport;
+import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.widget.AttachDelegate;
 import org.thunderdog.challegram.widget.CircleFrameLayout;
@@ -116,6 +124,118 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
     }
   }
 
+  private RecyclerView richView;
+  private SettingsAdapter richAdapter;
+  private List<ListItem> richRows;
+
+  private void bindRichContent (TGMessage message) {
+    if (!(message instanceof TGMessageRich)) {
+      if (richView != null && richRows != null) {
+        richView.setVisibility(GONE);
+        richAdapter.setItems(new ListItem[0], false);
+        richRows = null;
+      }
+      return;
+    }
+    TGMessageRich rich = (TGMessageRich) message;
+    if (richView == null) {
+      richView = new RecyclerView(getContext()) {
+        @Override
+        public boolean dispatchTouchEvent (MotionEvent event) {
+          if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&
+              manager.controller().inSelectMode()) {
+            return false;
+          }
+          return super.dispatchTouchEvent(event);
+        }
+
+        @Override
+        public boolean onTouchEvent (MotionEvent event) {
+          // The conversation owns scrolling and MessageView handles taps outside interactive blocks.
+          return false;
+        }
+      };
+      richView.setLayoutParams(new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+      richView.setLayoutManager(new RichLayoutManager());
+      richView.setNestedScrollingEnabled(false);
+      richView.setItemAnimator(null);
+      richView.setOverScrollMode(OVER_SCROLL_NEVER);
+      richAdapter = new SettingsAdapter(rich, view -> {
+        if (getMessage() instanceof TGMessageRich) {
+          ((TGMessageRich) getMessage()).clickRow(view);
+        }
+      }, rich.controller());
+      richView.setAdapter(richAdapter);
+      addView(richView, indexOfChild(overlayView));
+    }
+    richView.setVisibility(VISIBLE);
+    richView.setLayoutDirection(rich.isRtlContent() ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
+    if (richRows != rich.rows()) {
+      richRows = rich.rows();
+      richAdapter.setItems(richRows, false);
+    }
+  }
+
+  // The outer conversation scrolls the entire bubble. Only attach article rows near its viewport.
+  private final class RichLayoutManager extends RecyclerView.LayoutManager
+      implements ViewTreeObserver.OnPreDrawListener {
+    private final Rect visible = new Rect();
+    private int windowTop, windowBottom;
+
+    @Override
+    public RecyclerView.LayoutParams generateDefaultLayoutParams () {
+      return new RecyclerView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override
+    public void onAttachedToWindow (RecyclerView view) {
+      super.onAttachedToWindow(view);
+      view.getViewTreeObserver().addOnPreDrawListener(this);
+    }
+
+    @Override
+    public void onDetachedFromWindow (RecyclerView view, RecyclerView.Recycler recycler) {
+      view.getViewTreeObserver().removeOnPreDrawListener(this);
+      super.onDetachedFromWindow(view, recycler);
+    }
+
+    @Override
+    public boolean onPreDraw () {
+      if (richView.getVisibility() == VISIBLE && richView.getLocalVisibleRect(visible) &&
+          (visible.top < windowTop || visible.bottom > windowBottom)) {
+        requestLayout();
+        return false;
+      }
+      return true;
+    }
+
+    @Override
+    public void onLayoutChildren (RecyclerView.Recycler recycler, RecyclerView.State state) {
+      detachAndScrapAttachedViews(recycler);
+      if (state.getItemCount() == 0 || !(getMessage() instanceof TGMessageRich)) {
+        windowTop = 0;
+        windowBottom = getHeight();
+        return;
+      }
+      TGMessageRich rich = (TGMessageRich) getMessage();
+      if (!richView.getLocalVisibleRect(visible)) {
+        visible.set(0, 0, getWidth(), Math.min(getHeight(), Screen.getDisplayHeight()));
+      }
+      int margin = Math.max(1, visible.height() / 2);
+      windowTop = Math.max(0, visible.top - margin);
+      windowBottom = Math.min(getHeight(), visible.bottom + margin);
+      int first = rich.rowAt(windowTop);
+      for (int i = first; i < state.getItemCount() && rich.rowTop(i) < windowBottom; i++) {
+        View child = recycler.getViewForPosition(i);
+        addView(child);
+        int top = rich.rowTop(i), bottom = rich.rowTop(i + 1);
+        child.measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+          MeasureSpec.makeMeasureSpec(bottom - top, MeasureSpec.EXACTLY));
+        layoutDecorated(child, 0, top, getWidth(), bottom);
+      }
+    }
+  }
+
   private float swipeTranslation;
 
   public void setSwipeTranslation (float dx) {
@@ -137,8 +257,13 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
   private void updateTranslation () {
     float dx = swipeTranslation + selectableTranslation;
     videoPlayerView.setTranslationX(dx);
+    if (richView != null) {
+      richView.setTranslationX(dx);
+    }
     TGMessage msg = messageView.getMessage();
-    UI.getContext(getContext()).getRoundVideoController().onMessageTranslate(msg.getChatId(), msg.getId());
+    if (msg != null && !(msg instanceof TGMessageRich)) {
+      UI.getContext(getContext()).getRoundVideoController().onMessageTranslate(msg.getChatId(), msg.getId());
+    }
   }
 
   public ViewGroup getVideoPlayerView () {
@@ -161,6 +286,7 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
     final TGMessage msg = messageView.getMessage();
     if (msg != null) {
       msg.buildLayout(width);
+      bindRichContent(msg);
     }
     heightMeasureSpec = MeasureSpec.makeMeasureSpec(messageView.getCurrentHeight(), MeasureSpec.EXACTLY);
     setMeasuredDimension(widthMeasureSpec, heightMeasureSpec);
@@ -168,7 +294,7 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
     final int childCount = getChildCount();
     for (int i = 0; i < childCount; i++) {
       View view = getChildAt(i);
-      if (view == null) {
+      if (view == null || view.getVisibility() == GONE) {
         continue;
       }
       LayoutParams params = view.getLayoutParams();
@@ -222,7 +348,7 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
 
     for (int i = 0; i < childCount; i++) {
       View view = getChildAt(i);
-      if (view == null) {
+      if (view == null || view.getVisibility() == GONE) {
         continue;
       }
       LayoutParams params = view.getLayoutParams();
@@ -254,6 +380,10 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
 
   @Override
   public void performDestroy () {
+    if (richView != null) {
+      richView.setAdapter(null);
+      richRows = null;
+    }
     messageView.performDestroy();
     videoPlayerView.performDestroy();
   }
@@ -273,7 +403,8 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
   public void setMessage (TGMessage message) {
     messageView.setMessage(message);
     overlayView.setMessage(message);
-    videoPlayerView.setVisibility(TD.isSelfDestructTypeImmediately(message.getMessage()) ? GONE:  VISIBLE);
+    videoPlayerView.setVisibility(message instanceof TGMessageRich || TD.isSelfDestructTypeImmediately(message.getMessage()) ? GONE:  VISIBLE);
+    bindRichContent(message);
     requestVideo(message);
 
     if (getMeasuredHeight() != messageView.getCurrentHeight()) {

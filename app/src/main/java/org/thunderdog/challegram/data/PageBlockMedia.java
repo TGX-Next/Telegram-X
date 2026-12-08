@@ -90,6 +90,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
     this.urlOpenParameters = urlOpenParameters;
     if (photo.photo != null) {
       wrapper = new MediaWrapper(context.context(), context.tdlib(), photo.photo, 0, 0, null, false, false, nativeEmbed);
+      wrapper.setRevealOnTap(photo.hasSpoiler);
       initWrapper(wrapper);
       setCaption(photo.caption);
       setUrl(photo.url);
@@ -137,6 +138,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
     this.useGif = true;
     if (animation.animation != null) {
       wrapper = new MediaWrapper(context.context(), context.tdlib(), animation.animation, 0, 0, null, false, true, !animation.needAutoplay, null);
+      wrapper.setRevealOnTap(animation.hasSpoiler);
       initWrapper(wrapper);
       setCaption(animation.caption);
     }
@@ -146,6 +148,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
     super(context, video, quoteLevel);
     if (video.video != null) {
       wrapper = new MediaWrapper(context.context(), context.tdlib(), video.video, null, 0, 0, null, false);
+      wrapper.setRevealOnTap(video.hasSpoiler);
       initWrapper(wrapper);
       setCaption(video.caption);
     }
@@ -190,6 +193,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
           TdApi.PageBlockPhoto photo = (TdApi.PageBlockPhoto) pageBlock;
           if (photo.photo != null) {
             wrapper = new MediaWrapper(context.context(), context.tdlib(), photo.photo, 0, 0, null, false);
+            wrapper.setRevealOnTap(photo.hasSpoiler);
             initWrapper(wrapper);
             caption = photo.caption;
           }
@@ -199,6 +203,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
           TdApi.PageBlockVideo video = (TdApi.PageBlockVideo) pageBlock;
           if (video.video != null) {
             wrapper = new MediaWrapper(context.context(), context.tdlib(), video.video, null, 0, 0, null, false);
+            wrapper.setRevealOnTap(video.hasSpoiler);
             initWrapper(wrapper);
             caption = video.caption;
           }
@@ -208,6 +213,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
           TdApi.PageBlockAnimation animation = (TdApi.PageBlockAnimation) pageBlock;
           if (animation.animation != null) {
             wrapper = new MediaWrapper(context.context(), context.tdlib(), animation.animation, 0, 0, null, false, true, !animation.needAutoplay, null);
+            wrapper.setRevealOnTap(animation.hasSpoiler);
             initWrapper(wrapper);
             caption = animation.caption;
           }
@@ -257,12 +263,35 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
     return embedded != null && !embedded.isFullWidth ? Screen.dp(PageBlockRichText.TEXT_HORIZONTAL_OFFSET) : super.getDefaultContentPadding(leftEdge);
   }
 
+  private TGMessageRich message;
+
+  @Override
+  protected void bindMessage (TGMessageRich source, boolean rtl) {
+    message = source;
+  }
+
+  public boolean isMessageEmbed () {
+    return message != null && embedded != null;
+  }
+
   public boolean isUnknownHeight () {
     return embedded != null && (embedded.width == 0 || embedded.height == 0);
   }
 
   public void processWebView (WebView webView) {
-    if (!StringUtils.isEmpty(embedded.html)) {
+    if (isMessageEmbed()) {
+      webView.getSettings().setJavaScriptEnabled(false);
+      webView.getSettings().setAllowContentAccess(false);
+      webView.getSettings().setAllowFileAccess(false);
+      webView.getSettings().setBlockNetworkLoads(true);
+      webView.removeJavascriptInterface("TelegramWebviewProxy");
+      String html = embedded.html;
+      if (StringUtils.isEmpty(html) && android.webkit.URLUtil.isHttpsUrl(embedded.url)) {
+        String url = android.text.TextUtils.htmlEncode(embedded.url);
+        html = "<a href=\"" + url + "\">" + url + "</a>";
+      }
+      webView.loadDataWithBaseURL(null, html != null ? html : "", "text/html", "UTF-8", null);
+    } else if (!StringUtils.isEmpty(embedded.html)) {
       webView.loadDataWithBaseURL("https://telegram.org/embed", embedded.html, "text/html", "UTF-8", null);
     } else {
       Log.v("embedded.url: %s", embedded.url);
@@ -365,7 +394,8 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
 
     if (embedded != null) {
       if (isUnknownHeight()) {
-        height = ((PageBlockWrapView) view).getExactWebViewHeight();
+        height = view instanceof PageBlockWrapView ?
+          ((PageBlockWrapView) view).getExactWebViewHeight() : maxWidth;
       } else {
         height += (int) ((float) embedded.height * ((float) maxWidth / (float) embedded.width));
       }
@@ -463,7 +493,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
   private ArrayList<PageBlockMedia> boundToList;
   private String source;
 
-  public boolean bindToList (InstantViewController context, String url, ArrayList<PageBlockMedia> blocks) {
+  public boolean bindToList (String url, ArrayList<PageBlockMedia> blocks) {
     this.source = url;
     if (wrapper != null && !wrapper.isNativeEmbed()) {
       this.boundToList = blocks;
@@ -479,7 +509,17 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
       return true;
     }
     if (!StringUtils.isEmpty(url)) {
-      context.showOptions(Lang.getString(R.string.OpenThisLink, url), new int[] {R.id.btn_openLink, R.id.btn_copyLink, R.id.btn_open}, new String[] {Lang.getString(R.string.Open), Lang.getString(R.string.CopyLink), Lang.getString(R.string.ViewPhoto)}, null, new int[] {R.drawable.baseline_open_in_browser_24, R.drawable.baseline_content_copy_24, R.drawable.baseline_visibility_24}, (optionItemView, id) -> {
+      ViewController.Options.Builder options = new ViewController.Options.Builder()
+        .info(Lang.getString(R.string.OpenThisLink, url));
+      options.item(new ViewController.OptionItem(R.id.btn_openLink, Lang.getString(R.string.Open),
+        ViewController.OptionColor.NORMAL, R.drawable.baseline_open_in_browser_24));
+      if (message == null || message.canBeSaved()) {
+        options.item(new ViewController.OptionItem(R.id.btn_copyLink, Lang.getString(R.string.CopyLink),
+          ViewController.OptionColor.NORMAL, R.drawable.baseline_content_copy_24));
+      }
+      options.item(new ViewController.OptionItem(R.id.btn_open, Lang.getString(R.string.ViewPhoto),
+        ViewController.OptionColor.NORMAL, R.drawable.baseline_visibility_24));
+      context.showOptions(options.build(), (optionItemView, id) -> {
         if (id == R.id.btn_openLink) {
           TdlibUi.UrlOpenParameters openParameters = new TdlibUi.UrlOpenParameters(this.urlOpenParameters);
           if (openParameters.tooltip == null) {
@@ -490,7 +530,7 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
           } else {
             context.tdlib().ui().openUrl(context, url, openParameters);
           }
-        } else if (id == R.id.btn_copyLink) {
+        } else if (id == R.id.btn_copyLink && (message == null || message.canBeSaved())) {
           UI.copyText(url, R.string.CopiedLink);
         } else if (id == R.id.btn_open) {
           openMedia(clickWrapper);
@@ -562,7 +602,10 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
 
       if (parsedItem != null) {
         if (wrapper == clickWrapper) {
-          foundIndex = i;
+          foundIndex = items.size();
+        }
+        if (message != null) {
+          parsedItem.setSourceMessage(message.getMessage());
         }
         items.add(parsedItem);
       }
@@ -591,6 +634,9 @@ public class PageBlockMedia extends PageBlock implements MediaWrapper.OnClickLis
     MediaWrapper wrapper;
     if (isList || collageContext != null) {
       wrapper = getWrapper(indexInStack);
+    } else if (boundToList != null && indexInStack >= 0 && indexInStack < boundToList.size() &&
+        boundToList.get(indexInStack) != this) {
+      return boundToList.get(indexInStack).getTargetLocation(indexInStack, item);
     } else {
       wrapper = this.wrapper;
     }

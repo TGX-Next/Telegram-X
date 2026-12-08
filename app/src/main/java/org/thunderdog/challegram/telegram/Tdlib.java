@@ -7676,7 +7676,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   private void updatePendingMessage (TdApi.UpdatePendingMessage update) {
-
+    listeners.updatePendingMessage(update);
   }
 
   private void updateNewMessage (TdApi.UpdateNewMessage update, boolean isUpdate) {
@@ -9892,6 +9892,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     listeners.updateTrendingStickerSets(update, unreadCount);
   }
 
+  public boolean isTrustedMiniAppBot (long botUserId) {
+    synchronized (dataLock) {
+      return trustedMiniAppBotUserIds != null && ArrayUtils.indexOf(trustedMiniAppBotUserIds, botUserId) >= 0;
+    }
+  }
+
   private void updateTrustedMiniAppBots (TdApi.UpdateTrustedMiniAppBots update) {
     synchronized (dataLock) {
       this.trustedMiniAppBotUserIds = update.botUserIds;
@@ -10328,7 +10334,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         break;
       }
       case TdApi.UpdateStopMessageDraft.CONSTRUCTOR: {
-        // TODO?
+        listeners.updateStopMessageDraft((TdApi.UpdateStopMessageDraft) update);
         break;
       }
 

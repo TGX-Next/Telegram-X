@@ -34,6 +34,7 @@ import org.thunderdog.challegram.util.DrawableProvider;
 import org.thunderdog.challegram.util.text.FormattedText;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextColorSets;
+import org.thunderdog.challegram.util.text.TextEntity;
 import org.thunderdog.challegram.widget.PageBlockView;
 
 import java.util.ArrayList;
@@ -45,8 +46,7 @@ import tgx.td.Td;
 public class PageBlockTable extends PageBlock implements Destroyable {
   private static final int MARGIN_BOTTOM = 6;
   private static final int MARGIN_HORIZONTAL = 12;
-  private static final int PADDING_HORIZONTAL = 8;
-  private static final int PADDING_VERTICAL = 8;
+  private final int cellPadding;
 
   private final Cell[] cellsList;
   private final int totalColumnsCount;
@@ -54,6 +54,7 @@ public class PageBlockTable extends PageBlock implements Destroyable {
 
   public PageBlockTable (ViewController<?> context, TdApi.PageBlockTable block, int quoteLevel, @Nullable TdlibUi.UrlOpenParameters openParameters) {
     super(context, block, quoteLevel);
+    cellPadding = Screen.dp(block.isCompact ? 4f : 8f);
 
     final LongSparseIntArray keys = new LongSparseIntArray(50);
     final ArrayList<Cell> cellsList = new ArrayList<>();
@@ -106,6 +107,15 @@ public class PageBlockTable extends PageBlock implements Destroyable {
       iconCount += cell.iconCount;
     }
     receiver.clearReceiversWithHigherKey(iconCount);
+  }
+
+  private TGMessageRich source;
+  private boolean rtl;
+
+  @Override
+  protected void bindMessage (TGMessageRich source, boolean rtl) {
+    this.source = source;
+    this.rtl = rtl;
   }
 
   private int tableHeight;
@@ -169,6 +179,11 @@ public class PageBlockTable extends PageBlock implements Destroyable {
         Math.round(tableCordsY[cell.cellPositionStartY()]),
         Math.round(tableCordsX[cell.cellPositionEndX()]),
         Math.round(tableCordsY[cell.cellPositionEndY()]));
+      if (rtl) {
+        int left = customTableWidth - cell.bounds.right;
+        cell.bounds.right = customTableWidth - cell.bounds.left;
+        cell.bounds.left = left;
+      }
       cell.bounds.offset(horizontalMargin, topMargin);
       if (cell.text != null && cell.text.hasMedia()) {
         cell.text.notifyMediaChanged(null);
@@ -185,10 +200,37 @@ public class PageBlockTable extends PageBlock implements Destroyable {
     return customTableWidth + Screen.dp(MARGIN_HORIZONTAL) * 2;
   }
 
+  private @Nullable Cell findAnchorCell (String anchor) {
+    for (Cell cell : cellsList) {
+      if (cell.formattedText != null && cell.formattedText.entities != null) {
+        for (TextEntity entity : cell.formattedText.entities) {
+          if (entity.hasAnchor(anchor)) {
+            return cell;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  @Override
+  public boolean hasChildAnchor (@NonNull String anchor) {
+    return findAnchorCell(anchor) != null;
+  }
+
+  @Override
+  public int getChildAnchorTop (@NonNull String anchor, int viewWidth) {
+    Cell cell = findAnchorCell(anchor);
+    if (cell == null || cell.text == null) {
+      return 0;
+    }
+    return cell.textTop() + Math.max(0, cell.text.findAnchorLineIndex(anchor)) * cell.text.getLineHeight();
+  }
+
   @Override
   public boolean handleTouchEvent (View view, MotionEvent e) {
     for (Cell cell : cellsList) {
-      if (cell.text != null && cell.text.onTouchEvent(view, e, context instanceof Text.ClickCallback ? (Text.ClickCallback) context : null))
+      if (cell.text != null && cell.text.onTouchEvent(view, e, source != null ? source : context instanceof Text.ClickCallback ? (Text.ClickCallback) context : null))
         return true;
     }
     return false;
@@ -217,21 +259,7 @@ public class PageBlockTable extends PageBlock implements Destroyable {
       if (cell.text != null) {
         int restoreCount = Views.save(c);
         c.clipRect(cell.bounds);
-        int y;
-        switch (cell.cell.valign.getConstructor()) {
-          case TdApi.PageBlockVerticalAlignmentTop.CONSTRUCTOR:
-            y = cell.bounds.top + Screen.dp(PADDING_VERTICAL);
-            break;
-          case TdApi.PageBlockVerticalAlignmentMiddle.CONSTRUCTOR:
-            y = cell.bounds.centerY() - (cell.text.getHeight() - cell.text.getLineSpacing()) / 2;
-            break;
-          case TdApi.PageBlockVerticalAlignmentBottom.CONSTRUCTOR:
-            y = cell.bounds.bottom - Screen.dp(PADDING_VERTICAL) - cell.text.getHeight();
-            break;
-          default:
-            throw new UnsupportedOperationException(cell.toString());
-        }
-        cell.text.draw(c, cell.bounds.left + Screen.dp(PADDING_HORIZONTAL), cell.bounds.right - Screen.dp(PADDING_VERTICAL), 0, y, null, 1f, iconReceiver);
+        cell.text.draw(c, cell.bounds.left + cellPadding, cell.bounds.right - cellPadding, 0, cell.textTop(), source != null ? source.getTextColorSet() : null, 1f, iconReceiver);
         Views.restore(c, restoreCount);
       }
     }
@@ -322,6 +350,19 @@ public class PageBlockTable extends PageBlock implements Destroyable {
 
     private final Rect bounds = new Rect();
 
+    private int textTop () {
+      switch (cell.valign.getConstructor()) {
+        case TdApi.PageBlockVerticalAlignmentTop.CONSTRUCTOR:
+          return bounds.top + parent.cellPadding;
+        case TdApi.PageBlockVerticalAlignmentMiddle.CONSTRUCTOR:
+          return bounds.centerY() - (text.getHeight() - text.getLineSpacing()) / 2;
+        case TdApi.PageBlockVerticalAlignmentBottom.CONSTRUCTOR:
+          return bounds.bottom - parent.cellPadding - text.getHeight();
+        default:
+          throw new UnsupportedOperationException(cell.toString());
+      }
+    }
+
     public Cell (PageBlockTable parent, @NonNull TdApi.PageBlockTableCell cell, int cellPositionX, int cellPositionY, @Nullable FormattedText formattedText) {
       this.parent = parent;
       this.cell = cell;
@@ -335,14 +376,14 @@ public class PageBlockTable extends PageBlock implements Destroyable {
       if (metricType == METRIC_TYPE_CURRENT) {
         return width();
       }
-      return ((metricType == METRIC_TYPE_MIN ? minimalPossibleWidth : maximalPossibleWidth) + Screen.dp(PADDING_HORIZONTAL) * 2);
+      return ((metricType == METRIC_TYPE_MIN ? minimalPossibleWidth : maximalPossibleWidth) + parent.cellPadding * 2);
     }
 
     public int height (int metricType) {
       if (metricType == METRIC_TYPE_CURRENT) {
         return height();
       }
-      return (metricType == METRIC_TYPE_MIN ? heightForMinimalPossibleWidth : heightForMaximalPossibleWidth) + Screen.dp(PADDING_VERTICAL) * 2;
+      return (metricType == METRIC_TYPE_MIN ? heightForMinimalPossibleWidth : heightForMaximalPossibleWidth) + parent.cellPadding * 2;
     }
 
     public int cellPositionStartX () {
@@ -362,11 +403,11 @@ public class PageBlockTable extends PageBlock implements Destroyable {
     }
 
     public int width () {
-      return text != null ? text.getWidth() + Screen.dp(PADDING_HORIZONTAL) * 2 : 0;
+      return text != null ? text.getWidth() + parent.cellPadding * 2 : 0;
     }
 
     public int height () {
-      return text != null ? text.getHeight() + Screen.dp(PADDING_VERTICAL) * 2 : 0;
+      return text != null ? text.getHeight() + parent.cellPadding * 2 : 0;
     }
 
     public void prepareToBuild (int maxCellWidth) {
@@ -375,7 +416,7 @@ public class PageBlockTable extends PageBlock implements Destroyable {
           text.performDestroy();
         }
 
-        final int maxTextWidth = maxCellWidth - Screen.dp(PADDING_HORIZONTAL) * 2;
+        final int maxTextWidth = maxCellWidth - parent.cellPadding * 2;
 
         Text.Builder b = new Text.Builder(formattedText.text, maxTextWidth, PageBlockRichText.getParagraphProvider(), TextColorSets.InstantView.NORMAL)
           .entities(formattedText.entities, (text, specificMedia) -> {
@@ -420,7 +461,7 @@ public class PageBlockTable extends PageBlock implements Destroyable {
 
     public void build (int maxCellWidth) {
       if (text != null) {
-        text.changeMaxWidth(maxCellWidth - Screen.dp(PADDING_HORIZONTAL) * 2);
+        text.changeMaxWidth(maxCellWidth - parent.cellPadding * 2);
       }
     }
 

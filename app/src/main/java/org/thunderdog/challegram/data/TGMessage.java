@@ -8966,8 +8966,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         case TdApi.MessageGiveaway.CONSTRUCTOR: {
           return new TGMessageGiveaway(context, msg, (TdApi.MessageGiveaway) content);
         }
-        // unsupported
         case TdApi.MessageRichMessage.CONSTRUCTOR:
+          return new TGMessageRich(context, msg, ((TdApi.MessageRichMessage) content).message);
+        // unsupported
         case TdApi.MessageInvoice.CONSTRUCTOR:
         case TdApi.MessagePassportDataSent.CONSTRUCTOR:
         case TdApi.MessageStory.CONSTRUCTOR:

@@ -23,6 +23,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.loader.ComplexReceiver;
 import org.thunderdog.challegram.loader.DoubleImageReceiver;
 import org.thunderdog.challegram.loader.ImageReceiver;
@@ -358,9 +360,14 @@ public abstract class PageBlock {
     private final List<TdApi.PageBlockBlockQuote> openQuotes = new ArrayList<>();
 
     public ParseContext (String url, TdApi.WebPageInstantView instantView, TGPlayerController.PlayListBuilder playListBuilder) {
+      this(url, instantView.isRtl, instantView.viewCount, playListBuilder);
+    }
+
+    private ParseContext (String url, boolean isRtl, int viewCount,
+                          TGPlayerController.PlayListBuilder playListBuilder) {
       this.url = url;
-      this.isRtl = instantView.isRtl;
-      this.viewCount = instantView.viewCount;
+      this.isRtl = isRtl;
+      this.viewCount = viewCount;
       this.playListBuilder = playListBuilder;
     }
 
@@ -479,9 +486,24 @@ public abstract class PageBlock {
     return out;
   }
 
+  static List<PageBlock> parseMessage (TGMessageRich source, TdApi.PageBlock[] blocks, boolean rtl) {
+    ParseContext context = new ParseContext(null, rtl, 0, null);
+    List<PageBlock> result = new ArrayList<>(blocks.length);
+    TdlibUi.UrlOpenParameters parameters = source.openParameters();
+    for (TdApi.PageBlock block : blocks) {
+      parse(source.controller(), result, context, block, parameters);
+    }
+    for (PageBlock block : result) {
+      block.bindMessage(source, rtl);
+    }
+    return result;
+  }
+
+  protected void bindMessage (TGMessageRich source, boolean rtl) { }
+
   public static class UnsupportedPageBlockException extends Exception { }
 
-  private static void parse (ViewController<?> parent, List<PageBlock> out, ParseContext context, TdApi.PageBlock block, @Nullable TdlibUi.UrlOpenParameters openParameters) throws UnsupportedPageBlockException {
+  private static void parse (ViewController<?> parent, List<PageBlock> out, ParseContext context, TdApi.PageBlock block, @Nullable TdlibUi.UrlOpenParameters openParameters) {
     switch (block.getConstructor()) {
       // Page cover
       case TdApi.PageBlockCover.CONSTRUCTOR: {
@@ -496,6 +518,56 @@ public abstract class PageBlock {
             break;
           }
         }
+        break;
+      }
+
+      case TdApi.PageBlockSectionHeading.CONSTRUCTOR: {
+        TdApi.PageBlockSectionHeading heading = (TdApi.PageBlockSectionHeading) block;
+        context.process(new PageBlockRichText(parent, heading, context.quoteLevel(),
+          openParameters), out);
+        break;
+      }
+      case TdApi.PageBlockMathematicalExpression.CONSTRUCTOR: {
+        String expression = ((TdApi.PageBlockMathematicalExpression) block).expression;
+        parse(parent, out, context, new TdApi.PageBlockParagraph(
+          new TdApi.RichTextMathematicalExpression(expression)), openParameters);
+        break;
+      }
+      case TdApi.PageBlockThinking.CONSTRUCTOR: {
+        TdApi.RichText text = ((TdApi.PageBlockThinking) block).text;
+        parse(parent, out, context, new TdApi.PageBlockParagraph(new TdApi.RichTextItalic(text)),
+          openParameters);
+        break;
+      }
+      case TdApi.PageBlockButtonRow.CONSTRUCTOR: {
+        context.process(new PageBlockButtons(parent, (TdApi.PageBlockButtonRow) block,
+          context.quoteLevel(), openParameters), out);
+        break;
+      }
+      case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR: {
+        TdApi.PageBlockExpandableBlockQuote quote = (TdApi.PageBlockExpandableBlockQuote) block;
+        TdApi.PageBlockDetails details = new TdApi.PageBlockDetails(
+          new TdApi.RichTextPlain(RichMessagePreview.quoteExcerpt(quote.blocks)),
+          new TdApi.PageBlock[] {new TdApi.PageBlockBlockQuote(quote.blocks, quote.credit)}, false);
+        PageBlockRichText row = new PageBlockRichText(parent, details, context.quoteLevel(),
+          openParameters);
+        row.setExpandableQuote(openParameters);
+        context.process(row, out);
+        break;
+      }
+      case TdApi.PageBlockDocument.CONSTRUCTOR: {
+        TdApi.PageBlockDocument document = (TdApi.PageBlockDocument) block;
+        if (document.document != null) {
+          context.process(new PageBlockFile(parent, block, context.quoteLevel(), context.url,
+            context.playListBuilder), out);
+        }
+        context.processCaption(parent, block, document.caption, openParameters, out);
+        break;
+      }
+      case TdApi.PageBlockUnsupported.CONSTRUCTOR: {
+        parse(parent, out, context, new TdApi.PageBlockParagraph(
+          new TdApi.RichTextPlain(Lang.getString(R.string.InstantViewSectionUnsupported))),
+          openParameters);
         break;
       }
 
@@ -573,7 +645,9 @@ public abstract class PageBlock {
         }
         if (!Td.isEmpty(quoteRaw.credit)) {
           PageBlockRichText credit = new PageBlockRichText(parent, quoteRaw, context.quoteLevel(), openParameters);
-          credit.mergeWith(out.get(out.size() - 1));
+          if (!out.isEmpty()) {
+            credit.mergeWith(out.get(out.size() - 1));
+          }
           context.process(credit, out);
         }
         context.openQuotes.remove(context.openQuotes.size() - 1);
@@ -597,7 +671,7 @@ public abstract class PageBlock {
         int itemIndex = 0;
         ListInfo listInfo = new ListInfo(listRaw);
         for (TdApi.PageBlockListItem item : listRaw.items) {
-          ListItemInfo itemInfo = new ListItemInfo(listInfo, itemIndex, item.label, PageBlockRichText.getListTextProvider());
+          ListItemInfo itemInfo = new ListItemInfo(listInfo, itemIndex, item.hasCheckbox ? (item.isChecked ? "☑" : "☐") : item.label, PageBlockRichText.getListTextProvider());
           listInfo.maxLabelWidth = Math.max(listInfo.maxLabelWidth, itemInfo.label.getWidth());
           ListItemInfo[] lastListItemInfo = context.openedList;
           if (lastListItemInfo == null) {

@@ -136,6 +136,16 @@ public class TGInlineKeyboard {
     this.buttons.add(button);
   }
 
+  static void performRichButton (TGMessage message, TdApi.InlineButton rich, View view) {
+    TGInlineKeyboard keyboard = new TGInlineKeyboard(message, true);
+    keyboard.messageId = message.getId();
+    TdApi.InlineKeyboardButton converted = new TdApi.InlineKeyboardButton(
+      TD.getText(rich.text), 0, rich.style, rich.type);
+    Button button = new Button(keyboard, message, converted, Math.max(1, view.getWidth()));
+    button.setViewProvider(message.currentViews);
+    button.performClick(view);
+  }
+
   public boolean clickFirstButton (View view) {
     if (buttons.size() > 0) {
       buttons.get(0).performClick(view);

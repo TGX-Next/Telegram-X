@@ -49,6 +49,7 @@ import org.thunderdog.challegram.data.ThreadInfo;
 // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
 import org.thunderdog.challegram.data.MessageTopics;
 import org.thunderdog.challegram.data.ForumHistory;
+import org.thunderdog.challegram.data.TGMessageRich;
 import org.thunderdog.challegram.data.ForumTopicContext;
 // endregion
 import org.thunderdog.challegram.mediaview.data.MediaItem;
@@ -1941,6 +1942,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   // Utils
 
   public void clear () {
+    clearPendingReplies();
     adapter.clear(false);
     onTopEndLoaded();
   }
@@ -2012,7 +2014,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (adapter.getMessageCount() == 0) {
       return;
     }
-    final TGMessage rawMsg = adapter.getBottomMessage();
+    final TGMessage rawMsg = adapter.getBottomHistoryMessage();
     if (rawMsg != null) {
       rawMsg.rebuildLayout();
       adapter.notifyItemChanged(0);
@@ -3046,8 +3048,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     long topEndMessageId = 0;
 
     TGMessage message = adapter.getMessage(firstVisibleItemPosition);
+    while (message instanceof TGMessageRich && message.isFakeMessage()) {
+      message = adapter.getMessage(++firstVisibleItemPosition);
+    }
 
-    if (firstVisibleItemPosition != RecyclerView.NO_POSITION && MessagesHolder.isMessageType(adapter.getItemViewType(firstVisibleItemPosition))) {
+    if (message != null && MessagesHolder.isMessageType(adapter.getItemViewType(firstVisibleItemPosition))) {
       boolean isBottomSponsored = adapter.getBottomMessage() != null && adapter.getBottomMessage().isSponsoredMessage() && adapter.getMessageCount() > 1;
 
       ThreadInfo threadInfo = loader.getMessageThread();
@@ -4107,6 +4112,12 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   private void subscribeForUpdates () {
     long chatId = loader.getChatId();
+    for (int i = pendingBotReplies.size() - 1; i >= 0; i--) {
+      PendingBotReply reply = pendingBotReplies.valueAt(i);
+      if (reply.chatId != chatId || !reply.matchesTopic()) {
+        reply.remove();
+      }
+    }
     if (lastSubscribedChatId != chatId) {
       if (lastSubscribedChatId != 0) {
         controller.unsubscribeFromUpdates(lastSubscribedChatId);
@@ -4135,6 +4146,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   private void unsubscribeFromUpdates () {
+    clearPendingReplies();
     if (lastSubscribedChatId != 0) {
       controller.unsubscribeFromUpdates(lastSubscribedChatId);
       tdlib.listeners().unsubscribeFromMessageUpdates(lastSubscribedChatId, this);
@@ -4152,8 +4164,170 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return loader.getSpecialMode() == MessagesLoader.SPECIAL_MODE_SCHEDULED;
   }
 
+  // region @MadeByLLM("gpt-6", id = "rich-message-reader")
+  private final android.util.SparseArray<PendingBotReply> pendingBotReplies =
+    new android.util.SparseArray<>();
+  private long nextPendingId = Long.MAX_VALUE;
+
+  private final class PendingBotReply {
+    final long chatId, draftId;
+    final int topicId;
+    TdApi.UpdatePendingMessage latest;
+    TGMessageRich bubble;
+    boolean queued, stopping;
+    final Runnable render = this::render;
+    final Runnable expire = this::remove;
+
+    PendingBotReply (TdApi.UpdatePendingMessage update) {
+      chatId = update.chatId;
+      topicId = update.forumTopicId;
+      draftId = update.draftId;
+    }
+
+    void update (TdApi.UpdatePendingMessage update) {
+      latest = update;
+      UI.removePendingRunnable(expire);
+      UI.post(expire, Math.max(0L, tdlib.options().pendingTextMessagePeriod * 1000L));
+      if (!queued) {
+        queued = true;
+        UI.post(render, 16L);
+      }
+    }
+
+    boolean matchesTopic () {
+      TdApi.MessageTopic selected = loader.getMessageTopicId();
+      if (selected instanceof TdApi.MessageTopicForum) {
+        return ((TdApi.MessageTopicForum) selected).forumTopicId == topicId;
+      }
+      return selected == null && (topicId == 0 || controller.isForumTabsHost());
+    }
+
+    void render () {
+      queued = false;
+      TdApi.MessageTopic topic = topicId == 0 ? null : new TdApi.MessageTopicForum(topicId);
+      if (lastSubscribedChatId != chatId || !matchesTopic() ||
+          loader.canLoadBottom() || replaceHistoryOnLoad ||
+          loader.getSpecialMode() != MessagesLoader.SPECIAL_MODE_NONE) {
+        remove();
+        return;
+      }
+      TdApi.FormattedText formatted = null;
+      TdApi.RichMessage rich;
+      if (latest.content instanceof TdApi.MessageRichMessage) {
+        rich = ((TdApi.MessageRichMessage) latest.content).message;
+      } else {
+        TdApi.FormattedText text = ((TdApi.MessageText) latest.content).text;
+        formatted = text;
+        rich = new TdApi.RichMessage(new TdApi.PageBlock[] {
+          new TdApi.PageBlockParagraph(new TdApi.RichTextPlain(text.text))
+        }, false, true);
+      }
+      Runnable stopAction = latest.canStop && !stopping ? this::stop : null;
+      if (bubble == null) {
+        TdApi.Message local = TD.newFakeMessage(chatId,
+          new TdApi.MessageSenderUser(ChatId.toUserId(chatId)), new TdApi.MessageRichMessage(rich));
+        local.id = nextPendingId--;
+        local.topicId = topic;
+        local.date = (int) (tdlib.currentTimeMillis() / 1000L);
+        bubble = new TGMessageRich(MessagesManager.this, local, rich);
+        bubble.updateDraft(rich, formatted, stopAction);
+        bubble.prepareLayout();
+        adapter.addMessage(bubble, false, manager.findFirstVisibleItemPosition() <= 0);
+      } else {
+        bubble.getMessage().content = new TdApi.MessageRichMessage(rich);
+        bubble.updateDraft(rich, formatted, stopAction);
+      }
+    }
+
+    void stop () {
+      if (!stopping && latest.canStop) {
+        stopping = true;
+        tdlib.send(new TdApi.StopPendingMessage(chatId, bubble.getMessage().topicId, draftId),
+          (ok, error) -> UI.post(() -> {
+            if (pendingBotReplies.get(topicId) != this) {
+              return;
+            }
+            if (error != null) {
+              stopping = false;
+              UI.showError(error);
+            } else {
+              stopped();
+            }
+          }));
+      }
+    }
+
+    void stopped () {
+      stopping = true;
+      if (latest.keepOnStop) {
+        UI.removePendingRunnable(render);
+        render();
+      } else {
+        remove();
+      }
+    }
+
+    void remove () {
+      UI.removePendingRunnable(render);
+      UI.removePendingRunnable(expire);
+      pendingBotReplies.remove(topicId);
+      if (bubble != null) {
+        int index = adapter.indexOfMessage(item -> item == bubble);
+        if (index >= 0) {
+          adapter.removeItem(index);
+        }
+      }
+    }
+  }
+
+  private void clearPendingReplies () {
+    while (pendingBotReplies.size() > 0) {
+      pendingBotReplies.valueAt(0).remove();
+    }
+  }
+
+  @Override
+  public void onPendingMessage (TdApi.UpdatePendingMessage update) {
+    UI.post(() -> {
+      if (lastSubscribedChatId != update.chatId) {
+        return;
+      }
+      PendingBotReply reply = pendingBotReplies.get(update.forumTopicId);
+      if (reply != null && reply.draftId != update.draftId) {
+        reply.remove();
+        reply = null;
+      }
+      if (reply == null) {
+        reply = new PendingBotReply(update);
+        pendingBotReplies.put(update.forumTopicId, reply);
+      }
+      reply.update(update);
+    });
+  }
+
+  @Override
+  public void onStopMessageDraft (TdApi.UpdateStopMessageDraft update) {
+    UI.post(() -> {
+      PendingBotReply reply = pendingBotReplies.get(update.forumTopicId);
+      if (reply != null && reply.chatId == update.chatId && reply.draftId == update.draftId) {
+        reply.stopped();
+      }
+    });
+  }
+  // endregion
+
   @Override
   public void onNewMessage (final TdApi.Message message) {
+    if (!message.isOutgoing && !TD.isScheduled(message)) {
+      UI.post(() -> {
+        int topic = message.topicId instanceof TdApi.MessageTopicForum ?
+          ((TdApi.MessageTopicForum) message.topicId).forumTopicId : 0;
+        PendingBotReply reply = pendingBotReplies.get(topic);
+        if (reply != null && reply.chatId == message.chatId) {
+          reply.remove();
+        }
+      });
+    }
     // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
     if (message.chatId != loader.getChatId() || !Td.matchesTopic(
       message.topicId,

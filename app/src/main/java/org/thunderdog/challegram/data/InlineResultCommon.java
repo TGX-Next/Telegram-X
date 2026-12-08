@@ -461,9 +461,11 @@ public class InlineResultCommon extends InlineResult<TdApi.InlineQueryResult> im
     this.description = Strings.buildSize(document.document.size);
     this.targetFile = document.document;
 
-    setMediaPreview(MediaPreview.valueOf(tdlib, message, null, Screen.dp(50f), Screen.dp(50f) / 2));
+    if (message != null) {
+      setMediaPreview(MediaPreview.valueOf(tdlib, message, null, Screen.dp(50f), Screen.dp(50f) / 2));
+    }
 
-    this.fileProgress = new FileProgressComponent(context, tdlib, TdlibFilesManager.DOWNLOAD_FLAG_FILE, getMediaPreview() != null, message.chatId, message.id);
+    this.fileProgress = new FileProgressComponent(context, tdlib, TdlibFilesManager.DOWNLOAD_FLAG_FILE, getMediaPreview() != null, message != null ? message.chatId : 0, message != null ? message.id : 0);
     this.fileProgress.setViewProvider(currentViews);
     this.fileProgress.setSimpleListener(this);
     this.fileProgress.setDocumentMetadata(document, this.getMediaPreview() == null);

@@ -235,6 +235,7 @@ public class TdlibSettingsManager implements CleanupStartupDelegate {
 
   private static final String NOTIFICATION_GROUP_DATA_PREFIX = "notification_gdata_";
   private static final String NOTIFICATION_DATA_PREFIX = "notification_data_";
+  private static final String WEB_APP_CONSENT_PREFIX = "web_app_consent_";
   public static final String CONVERSION_PREFIX = "pending_conversion_";
 
   public static final String DEVICE_TOKEN_OR_ENDPOINT_KEY = "registered_device_token";
@@ -362,6 +363,7 @@ public class TdlibSettingsManager implements CleanupStartupDelegate {
       notificationGroupDataPrefix,
       notificationDataPrefix,
       conversionPrefix,
+      key(WEB_APP_CONSENT_PREFIX, accountId),
       localChatIdPrefix,
       // region @MadeByLLM("gpt-6-astra", id = "forum-topics", ref = "PR #1095")
       remoteChatIdPrefix,
@@ -513,6 +515,14 @@ public class TdlibSettingsManager implements CleanupStartupDelegate {
     if (_forcePlainModeInChannels == null)
       _forcePlainModeInChannels = Settings.instance().getBoolean(key(PLAIN_CHANNEL_KEY, tdlib.id()), true);
     return _forcePlainModeInChannels;
+  }
+
+  public boolean hasWebAppConsent (long botUserId) {
+    return Settings.instance().containsKey(key(WEB_APP_CONSENT_PREFIX, tdlib.id()) + botUserId);
+  }
+
+  public void rememberWebAppConsent (long botUserId) {
+    Settings.instance().putVoid(key(WEB_APP_CONSENT_PREFIX, tdlib.id()) + botUserId);
   }
 
   private static String makeConversionKey (int accountId, String originalPath, String conversion) {

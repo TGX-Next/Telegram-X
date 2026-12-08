@@ -83,6 +83,7 @@
   <item type="id" name="menu_btn_delete" />
   <item type="id" name="menu_btn_retry" />
   <item type="id" name="menu_btn_view" />
+  <item type="id" name="btn_stopRichDraft" />
   <item type="id" name="menu_btn_more" />
   <item type="id" name="menu_btn_lock" />
   <item type="id" name="menu_btn_search" />

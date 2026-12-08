@@ -259,6 +259,9 @@ public class SettingHolder extends RecyclerView.ViewHolder {
       case ListItem.TYPE_RECYCLER_HORIZONTAL: {
         return Screen.dp(95f);
       }
+      case ListItem.TYPE_EMPTY_OFFSET_NO_HEAD: {
+        return Screen.dp(12f);
+      }
       case ListItem.TYPE_EMPTY_OFFSET_SMALL: {
         return Screen.dp(4f);
       }
@@ -611,7 +614,8 @@ public class SettingHolder extends RecyclerView.ViewHolder {
           }
           case ListItem.TYPE_EMPTY_OFFSET_NO_HEAD: {
             ViewSupport.setThemedBackground(view, ColorId.filling, themeProvider);
-            view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(12f)));
+            view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+              measureHeightForType(viewType)));
             break;
           }
           case ListItem.TYPE_EMPTY_OFFSET: {

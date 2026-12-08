@@ -1030,6 +1030,7 @@ dependencies {
   }
   // ReLinker: https://github.com/KeepSafe/ReLinker/blob/master/CHANGELOG.md
   // Konfetti: https://github.com/DanielMartinus/Konfetti/blob/main/README.md
+  implementation(libs.jlatexmath)
   implementation(libs.konfetti)
   // Transcoder: https://github.com/natario1/Transcoder/blob/master/docs/_about/changelog.md
   // https://github.com/mikereedell/sunrisesunsetlib-java

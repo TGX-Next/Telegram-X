@@ -224,8 +224,14 @@ public class TextPart {
     return media;
   }
 
+  private RichFormula formula;
+
+  void setFormula (RichFormula formula) {
+    this.formula = formula;
+  }
+
   public boolean isStaticElement () { // Media cannot be trimmed
-    return isRecognizedEmoji() || isCustomEmoji() || hasMedia();
+    return formula != null || isRecognizedEmoji() || isCustomEmoji() || hasMedia();
   }
 
   public boolean isCustomEmoji () {
@@ -286,7 +292,7 @@ public class TextPart {
   }
 
   public boolean wouldMergeWithNextPart (TextPart part) {
-    return part != null && part != this && emojiInfo == null && part.emojiInfo == null && media == null && part.media == null && this.y == part.y && line == part.line && end == part.start && isSameEntity(part.entity) && bidiEntity == part.bidiEntity && requiresTopLayer() == part.requiresTopLayer();
+    return part != null && part != this && formula == null && part.formula == null && emojiInfo == null && part.emojiInfo == null && media == null && part.media == null && this.y == part.y && line == part.line && end == part.start && isSameEntity(part.entity) && bidiEntity == part.bidiEntity && requiresTopLayer() == part.requiresTopLayer();
   }
 
   @NonNull
@@ -379,6 +385,10 @@ public class TextPart {
     final TextPaint textPaint = getPaint(partIndex, alpha, colorProvider);
     final float textSize = textPaint.getTextSize();
     final float textAlpha = textPaint.getAlpha() / 255f;
+    if (formula != null) {
+      formula.draw(c, x, y, (int) width, height, textPaint);
+      return;
+    }
     if (media != null) {
       if (media.isNotFoundCustomEmoji()) {
         if (emojiInfo != null) {

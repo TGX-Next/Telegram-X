@@ -137,6 +137,10 @@ public class PageBlockWrapView extends FrameLayoutFix implements ViewPager.OnPag
       webView.setWebViewClient(new WebViewClient() {
         @Override
         public boolean shouldOverrideUrlLoading (WebView view, String url) {
+          if (block instanceof PageBlockMedia && ((PageBlockMedia) block).isMessageEmbed() &&
+              !android.webkit.URLUtil.isHttpsUrl(url) && !android.webkit.URLUtil.isHttpUrl(url)) {
+            return true;
+          }
           if (wasUserInteraction) {
             UI.openUrl(url);
             return true;

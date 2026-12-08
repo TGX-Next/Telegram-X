@@ -2783,45 +2783,154 @@ public class TD {
   }
 
   public static void getText (TdApi.RichText richText, StringBuilder b) {
-    if (richText == null)
+    getText(richText, b, Integer.MAX_VALUE);
+  }
+
+  public static boolean hasQuote (@Nullable TdApi.TextQuote quote) {
+    return quote != null && (!Td.isEmpty(quote.text) ||
+      (quote.richTexts != null && quote.richTexts.length > 0));
+  }
+
+  public static boolean hasQuote (@Nullable TdApi.InputTextQuote quote) {
+    return quote != null && (!Td.isEmpty(quote.text) ||
+      (quote.richTexts != null && quote.richTexts.length > 0));
+  }
+
+  public static TdApi.FormattedText quotePreview (TdApi.FormattedText plain, TdApi.RichText[] parts) {
+    if (parts == null || parts.length == 0) {
+      return plain;
+    }
+    StringBuilder result = new StringBuilder();
+    for (TdApi.RichText part : parts) {
+      if (result.length() >= 160) {
+        break;
+      }
+      if (result.length() > 0) {
+        result.append('\n');
+      }
+      getText(part, result, 160);
+    }
+    return new TdApi.FormattedText(result.toString(), null);
+  }
+
+  static String getTextPreview (TdApi.RichText richText) {
+    StringBuilder result = new StringBuilder();
+    getText(richText, result, 160);
+    return result.toString();
+  }
+
+  private static void appendText (StringBuilder out, String text, int limit) {
+    int count = Math.min(limit - out.length(), text.length());
+    if (count > 0 && count < text.length() && Character.isHighSurrogate(text.charAt(count - 1))) {
+      count--;
+    }
+    out.append(text, 0, count);
+  }
+
+  private static void getText (TdApi.RichText richText, StringBuilder b, int limit) {
+    if (richText == null || b.length() >= limit) {
       return;
+    }
     switch (richText.getConstructor()) {
+      case TdApi.RichTextSpoiler.CONSTRUCTOR:
+        appendText(b, "•••", limit);
+        break;
+      case TdApi.RichTextSubscript.CONSTRUCTOR:
+        getText(((TdApi.RichTextSubscript) richText).text, b, limit);
+        break;
+      case TdApi.RichTextSuperscript.CONSTRUCTOR:
+        getText(((TdApi.RichTextSuperscript) richText).text, b, limit);
+        break;
+      case TdApi.RichTextMarked.CONSTRUCTOR:
+        getText(((TdApi.RichTextMarked) richText).text, b, limit);
+        break;
+      case TdApi.RichTextDateTime.CONSTRUCTOR:
+        getText(((TdApi.RichTextDateTime) richText).text, b, limit);
+        break;
+      case TdApi.RichTextMention.CONSTRUCTOR:
+        getText(((TdApi.RichTextMention) richText).text, b, limit);
+        break;
+      case TdApi.RichTextHashtag.CONSTRUCTOR:
+        getText(((TdApi.RichTextHashtag) richText).text, b, limit);
+        break;
+      case TdApi.RichTextCashtag.CONSTRUCTOR:
+        getText(((TdApi.RichTextCashtag) richText).text, b, limit);
+        break;
+      case TdApi.RichTextBankCardNumber.CONSTRUCTOR:
+        getText(((TdApi.RichTextBankCardNumber) richText).text, b, limit);
+        break;
+      case TdApi.RichTextTonAddress.CONSTRUCTOR:
+        getText(((TdApi.RichTextTonAddress) richText).text, b, limit);
+        break;
+      case TdApi.RichTextBotCommand.CONSTRUCTOR:
+        getText(((TdApi.RichTextBotCommand) richText).text, b, limit);
+        break;
+      case TdApi.RichTextMentionName.CONSTRUCTOR:
+        getText(((TdApi.RichTextMentionName) richText).text, b, limit);
+        break;
+      case TdApi.RichTextPhoneNumber.CONSTRUCTOR:
+        getText(((TdApi.RichTextPhoneNumber) richText).text, b, limit);
+        break;
+      case TdApi.RichTextCustomEmoji.CONSTRUCTOR:
+        appendText(b, ((TdApi.RichTextCustomEmoji) richText).alternativeText, limit);
+        break;
+      case TdApi.RichTextMathematicalExpression.CONSTRUCTOR:
+        appendText(b, ((TdApi.RichTextMathematicalExpression) richText).expression, limit);
+        break;
+      case TdApi.RichTextButton.CONSTRUCTOR:
+        getText(((TdApi.RichTextButton) richText).button.text, b, limit);
+        break;
+      case TdApi.RichTextDiff.CONSTRUCTOR:
+        getText(((TdApi.RichTextDiff) richText).text, b, limit);
+        break;
+      case TdApi.RichTextReference.CONSTRUCTOR:
+        getText(((TdApi.RichTextReference) richText).text, b, limit);
+        break;
+      case TdApi.RichTextReferenceLink.CONSTRUCTOR:
+        getText(((TdApi.RichTextReferenceLink) richText).text, b, limit);
+        break;
+      case TdApi.RichTextAnchorLink.CONSTRUCTOR:
+        getText(((TdApi.RichTextAnchorLink) richText).text, b, limit);
+        break;
       case TdApi.RichTextBold.CONSTRUCTOR: {
-        getText(((TdApi.RichTextBold) richText).text, b);
+        getText(((TdApi.RichTextBold) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextStrikethrough.CONSTRUCTOR: {
-        getText(((TdApi.RichTextStrikethrough) richText).text, b);
+        getText(((TdApi.RichTextStrikethrough) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextUnderline.CONSTRUCTOR: {
-        getText(((TdApi.RichTextUnderline) richText).text, b);
+        getText(((TdApi.RichTextUnderline) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextUrl.CONSTRUCTOR: {
-        getText(((TdApi.RichTextUrl) richText).text, b);
+        getText(((TdApi.RichTextUrl) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextFixed.CONSTRUCTOR: {
-        getText(((TdApi.RichTextFixed) richText).text, b);
+        getText(((TdApi.RichTextFixed) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextEmailAddress.CONSTRUCTOR: {
-        getText(((TdApi.RichTextEmailAddress) richText).text, b);
+        getText(((TdApi.RichTextEmailAddress) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextItalic.CONSTRUCTOR: {
-        getText(((TdApi.RichTextItalic) richText).text, b);
+        getText(((TdApi.RichTextItalic) richText).text, b, limit);
         break;
       }
       case TdApi.RichTextPlain.CONSTRUCTOR: {
-        b.append(((TdApi.RichTextPlain) richText).text);
+        appendText(b, ((TdApi.RichTextPlain) richText).text, limit);
         break;
       }
       case TdApi.RichTexts.CONSTRUCTOR: {
         TdApi.RichTexts richTexts = (TdApi.RichTexts) richText;
         for (TdApi.RichText text : richTexts.texts) {
-          getText(text, b);
+          if (b.length() >= limit) {
+            break;
+          }
+          getText(text, b, limit);
         }
         break;
       }

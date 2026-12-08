@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="RichPreviewFormula">Fórmula</string>
+  <string name="RichPreviewTable">Tabela</string>
+  <string name="RichPreviewCollage">Colagem</string>
+  <string name="RichPreviewSlideshow">Apresentação de slides</string>
+  <string name="BotWebAppConsent">Abrir o mini app de %1$s? O bot receberá seu ID do Telegram, dados públicos do perfil e informações sobre esta conversa.</string>
+  <string name="BotWebAppUnavailable">Este mini app está indisponível.</string>
+  <string name="RichMessageShowMore">Mostrar mais</string>
   <!-- @MadeByLLM("GPT-6", id = "forum-localization") -->
   <string name="ForumEditorNew">Novo tópico</string>
   <string name="ForumEditorEdit">Editar tópico</string>

@@ -487,6 +487,13 @@
   <string name="xCalls_other">%1$s calls</string>
   <string name="general_Messages">Messages</string>
   <string name="SelectChat">Select Chat</string>
+  <string name="RichPreviewFormula">Formula</string>
+  <string name="RichPreviewTable">Table</string>
+  <string name="RichPreviewCollage">Collage</string>
+  <string name="RichPreviewSlideshow">Slideshow</string>
+  <string name="BotWebAppConsent">Open the Mini App from %1$s? The bot will receive your Telegram ID, public profile details and information about this chat.</string>
+  <string name="BotWebAppUnavailable">This Mini App is unavailable.</string>
+  <string name="RichMessageShowMore">Show more</string>
   <string name="Message">Message</string>
   <string name="MessageInputTextDisabled">Text is disabled</string>
   <string name="MessageInputTextDisabledHint">Admins of this group disabled ability to send text messages.</string>

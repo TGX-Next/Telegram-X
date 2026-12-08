@@ -1527,6 +1527,29 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       in.toString();
     }
 
+    if (entity != null && entity.formula() != null) {
+      lastPart = null;
+      RichFormula formula = RichFormula.layout(entity.formula(), layoutPaint);
+      int maxWidth = Math.max(1, getLineMaxWidth(getLineCount(), currentY));
+      if (currentX > 0 && currentX + formula.width > maxWidth) {
+        newLineOrEllipsis(out, in);
+        maxWidth = Math.max(1, getLineMaxWidth(getLineCount(), currentY));
+      }
+      int width = Math.min(maxWidth, formula.width);
+      int height = Math.max(1, Math.round(formula.height * ((float) width / formula.width)));
+      TextPart part = new TextPart(this, in, start, end, getLineCount(), paragraphCount);
+      part.setFormula(formula);
+      part.setEntity(entity);
+      part.setXY(currentX, currentY);
+      part.setWidth(width);
+      part.setHeight(height);
+      part.setBidiEntity(getBidiEntity(start));
+      out.add(part);
+      currentX += width;
+      maxPartHeight = Math.max(height, maxPartHeight);
+      return;
+    }
+
     if (entity != null && entity.isCustomEmoji()) {
       String emojiCode = in.substring(start, end);
       EmojiInfo info;
@@ -4214,6 +4237,8 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   // Touch util
 
   public interface ClickCallback {
+    default boolean allowCopyText () { return true; }
+
     @Nullable
     default ThemeDelegate getForcedTheme (View view, Text text) { return null; }
     default boolean forceInstantView (String link) { return false; }
@@ -4466,6 +4491,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
             if (quote.contains(touchX, touchY)) {
               pressedQuote = quote;
               if (quote.pressButtonAt(touchX, touchY)) {
+                longPressTargetCallback = callback;
                 return true;
               }
               if (quote.isScrollable()) {
@@ -4576,7 +4602,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
           }
         }
         if (pressedQuote != null) {
-          if (pressedQuote.isCopyButtonPressed()) {
+          if (pressedQuote.isCopyButtonPressed() && (callback == null || callback.allowCopyText())) {
             // A tooltip at the icon in place of a toast, also where the system shows its own panel
             // of the clipboard
             final QuoteBackground copiedBlock = pressedQuote;
@@ -4738,6 +4764,10 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
 
   public boolean performLongPress (final View view) {
     final ClickCallback callback = longPressTargetCallback;
+    if (callback != null && !callback.allowCopyText()) {
+      cancelTouch();
+      return false;
+    }
 
     if (pressedQuote != null) {
       final QuoteBackground quote = pressedQuote;

@@ -642,6 +642,14 @@ public class TdlibListeners {
     );
   }
 
+  void updatePendingMessage (TdApi.UpdatePendingMessage update) {
+    runMessageUpdate(update.chatId, listener -> listener.onPendingMessage(update));
+  }
+
+  void updateStopMessageDraft (TdApi.UpdateStopMessageDraft update) {
+    runMessageUpdate(update.chatId, listener -> listener.onStopMessageDraft(update));
+  }
+
   // updateNewMessage
 
   void updateNewMessage (TdApi.UpdateNewMessage update) {

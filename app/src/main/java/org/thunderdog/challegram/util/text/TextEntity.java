@@ -126,6 +126,8 @@ public abstract class TextEntity {
   public abstract boolean isClickable ();
   public abstract TdApi.TextEntity getSpoiler ();
   public abstract boolean isBold ();
+  @Nullable
+  public String formula () { return null; }
   public abstract boolean isIcon ();
   public TdApi.RichTextIcon getIcon () { return null; }
   public abstract boolean isItalic ();

@@ -461,23 +461,32 @@ public class FormattedText {
       }
       case TdApi.RichTextCustomEmoji.CONSTRUCTOR: {
         TdApi.RichTextCustomEmoji customEmoji = (TdApi.RichTextCustomEmoji) in;
-        TextEntityCustom custom = new TextEntityCustom(context, context.tdlib(), "", offset[0], offset[0], flags, linkCached ? new TdlibUi.UrlOpenParameters(openParameters).forceInstantView() : openParameters)
-          .setReferenceAnchorName(referenceAnchorName).setCopyLink(copyLink)
-          .setEmoji(customEmoji);
+        String alternative = customEmoji.alternativeText.isEmpty() ? "▫" : customEmoji.alternativeText;
+        TextEntityCustom custom = new TextEntityCustom(context, context.tdlib(), alternative,
+          offset[0], offset[0] + alternative.length(), flags, openParameters).setEmoji(customEmoji);
         if (linkType != TextEntityCustom.LINK_TYPE_NONE) {
           custom.setLink(linkOffset, linkLength, linkType, link, linkCached);
+          custom.setButton(inlineButton);
+          linkLength[0] += alternative.length();
         }
+        out.append(alternative);
+        offset[0] += alternative.length();
         entities.add(custom);
         break;
       }
       case TdApi.RichTextMathematicalExpression.CONSTRUCTOR: {
-        TdApi.RichTextMathematicalExpression mathematicalExpression = (TdApi.RichTextMathematicalExpression) in;
-        TextEntityCustom custom = new TextEntityCustom(context, context.tdlib(), "", offset[0], offset[0], flags, linkCached ? new TdlibUi.UrlOpenParameters(openParameters).forceInstantView() : openParameters)
-          .setReferenceAnchorName(referenceAnchorName).setCopyLink(copyLink)
-          .setMathematicalExpression(mathematicalExpression);
+        TdApi.RichTextMathematicalExpression math = (TdApi.RichTextMathematicalExpression) in;
+        if (math.expression.isEmpty()) {
+          break;
+        }
+        TextEntityCustom custom = new TextEntityCustom(context, context.tdlib(), "",
+          offset[0], offset[0] + 1, flags, openParameters).setMathematicalExpression(math);
         if (linkType != TextEntityCustom.LINK_TYPE_NONE) {
           custom.setLink(linkOffset, linkLength, linkType, link, linkCached);
+          linkLength[0]++;
         }
+        out.append('\ufffc');
+        offset[0]++;
         entities.add(custom);
         break;
       }
@@ -488,7 +497,11 @@ public class FormattedText {
       }
       case TdApi.RichTextDiff.CONSTRUCTOR: {
         TdApi.RichTextDiff textDiff = (TdApi.RichTextDiff) in;
-        // TODO textDiff.oldText
+        if (!Td.isEmpty(textDiff.oldText)) {
+          parseRichText(context, new TdApi.RichTextStrikethrough(textDiff.oldText), out, entities,
+            offset, flags, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName,
+            copyLink, openParameters);
+        }
         parseRichText(context, textDiff.text, out, entities, offset, flags, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
         break;
       }
@@ -548,7 +561,14 @@ public class FormattedText {
         break;
       }
       case TdApi.RichTextSpoiler.CONSTRUCTOR: {
+        int startEntity = entities.size();
+        int startOffset = offset[0];
         parseRichText(context, ((TdApi.RichTextSpoiler) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_SPOILER, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        TdApi.TextEntity spoiler = new TdApi.TextEntity(startOffset, offset[0] - startOffset,
+          new TdApi.TextEntityTypeSpoiler());
+        for (int i = startEntity; i < entities.size(); i++) {
+          entities.get(i).setSpoiler(spoiler);
+        }
         break;
       }
       case TdApi.RichTextPhoneNumber.CONSTRUCTOR: {
@@ -619,7 +639,9 @@ public class FormattedText {
       case TdApi.RichTexts.CONSTRUCTOR: {
         TdApi.RichTexts texts = (TdApi.RichTexts) in;
         for (TdApi.RichText concatenatedText : texts.texts) {
-          parseRichText(context, concatenatedText, out, entities, offset, flags, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+          parseRichText(context, concatenatedText, out, entities, offset, flags, linkOffset,
+            linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters,
+            inlineButton);
         }
         break;
       }

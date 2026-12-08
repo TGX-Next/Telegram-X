@@ -19,6 +19,8 @@ import androidx.annotation.Nullable;
 import org.drinkless.tdlib.TdApi;
 
 public interface MessageListener {
+  default void onPendingMessage (TdApi.UpdatePendingMessage update) { }
+  default void onStopMessageDraft (TdApi.UpdateStopMessageDraft update) { }
   default void onNewMessage (TdApi.Message message) { }
   default void onMessageSendAcknowledged (long chatId, long messageId) { }
   default void onMessageSendSucceeded (TdApi.Message message, long oldMessageId) { }

@@ -1234,13 +1234,6 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
 
   @Override
   public boolean onClick (FileProgressComponent context, View view, TdApi.File file, long messageId) {
-    if (nativeEmbed != null) {
-      nativeEmbed.open(context.context());
-      return true;
-    }
-    if (onClickListener != null && onClickListener.onClick(view, this)) {
-      return true;
-    }
     if (revealOnTap && spoilerOverlayVisible.getValue()) {
       AtomicBoolean startedPlaying = new AtomicBoolean(false);
       Runnable revealSpoiler = () -> {
@@ -1257,6 +1250,13 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       } else {
         revealSpoiler.run();
       }
+      return true;
+    }
+    if (nativeEmbed != null) {
+      nativeEmbed.open(context.context());
+      return true;
+    }
+    if (onClickListener != null && onClickListener.onClick(view, this)) {
       return true;
     }
     if (source != null) {

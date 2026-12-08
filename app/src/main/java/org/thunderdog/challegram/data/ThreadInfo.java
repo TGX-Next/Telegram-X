@@ -92,7 +92,7 @@ public class ThreadInfo {
   public boolean isRootMessage (@Nullable TdApi.MessageReplyTo replyTo) {
     if (replyTo != null && replyTo.getConstructor() == TdApi.MessageReplyToMessage.CONSTRUCTOR) {
       TdApi.MessageReplyToMessage replyToMessage = (TdApi.MessageReplyToMessage) replyTo;
-      if (!Td.isEmpty(replyToMessage.quote)) {
+      if (TD.hasQuote(replyToMessage.quote)) {
         return false;
       }
       TdApi.Message message = getMessage(replyToMessage.messageId);
