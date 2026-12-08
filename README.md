@@ -1,15 +1,88 @@
-# Telegram X
+<h1 align="center">Telegram X – Next</h1>
 
-Telegram X is an experimental Android client for [Telegram](https://telegram.org/), based on
-[TDLib](https://core.telegram.org/tdlib). This TGX-Next fork supports Android 13+ (API 33+) and
-`arm64-v8a` only. See the [migration notes](docs/ANDROID_13_ARM64.md) for details.
+<p align="center">
+  <img src="./images/feature.png" alt="Telegram X logo on a blue illustrated background" />
+</p>
+
+<p align="center">
+  <a href="./docs/ANDROID_13_ARM64.md">
+    <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android"
+      alt="Android 13 and newer" />
+  </a>
+  <a href="./docs/ANDROID_13_ARM64.md">
+    <img src="https://img.shields.io/badge/ABI-arm64--v8a-2787C8" alt="arm64-v8a" />
+  </a>
+  <a href="./LICENSE">
+    <img src="https://img.shields.io/badge/license-GPL--3.0-2787C8" alt="GPL 3.0 license" />
+  </a>
+</p>
+
+**Telegram X – Next (TGX-Next)** is a free and open-source [Telegram](https://telegram.org/)
+client for Android, based on Telegram X and powered by [TDLib](https://core.telegram.org/tdlib).
+The fork brings CameraX to in-app capture and extends forum topic controls while keeping the
+chat interface and themes familiar to Telegram X users.
+
+## Navigation
+
+- [Build and install TGX-Next](#build)
+- [Report a bug or suggest a feature](https://github.com/TGX-Next/Telegram-X/issues)
+- Project documentation
+  - [Android 13 and arm64 migration](docs/ANDROID_13_ARM64.md)
+  - [CameraX migration](docs/CAMERAX_MIGRATION.md)
+  - [Contributor guide](docs/GUIDE.md)
+- [Telegram X upstream](https://github.com/TGX-Android/Telegram-X#readme)
+  - [Official Telegram X on Google Play][upstream-play]
+  - [Official APKs and build information][upstream-builds]
+  - [Official APK checksum bot][upstream-checksums]
+
+## Features
+
+<img src="./images/utya-duck.png" align="right" width="25%"
+  alt="Utya the duck holding a paper plane" />
+
+**Chat folders and multiple accounts.** Group conversations into folders and switch accounts
+from the same app.
+
+**Forum topic controls.** Forward messages directly into a topic, select several topics at
+once, and manage their notifications from the forum.
+
+**CameraX capture.** Take photos, record videos and round video messages, or scan a QR code in
+the app. The system camera is also available for photos and regular videos.
+
+**Privacy settings.** Lock the app with a passcode, review active sessions, and control who can
+see your phone number or add you to groups.
+
+**Themes and chat styles.** Choose Modern or Bubbles, set a chat text size, or import a custom
+`.tgx-theme` file.
 
 ## Build
 
-Prerequisites: Git with Git LFS, JDK 25, [rustup](https://rustup.rs), Android SDK and NDK.
-On Linux, install GCC to link Rust build scripts and generate Opus DNN weights.
-Windows builds also require [MSYS2](https://www.msys2.org/) with the UCRT64 environment,
-Git LFS, GCC, Perl, Make and diffutils; set `msys2.dir` in `local.properties`.
+### Tech stack
+
+- [TDLib](https://core.telegram.org/tdlib) connects the app to the Telegram API over MTProto.
+- Java and Kotlin power the native Android interface. [App source](app/src/main)
+- CameraX handles in-app capture. [Camera implementation](docs/CAMERAX_MIGRATION.md)
+- C and C++ libraries handle media and calls, with Rust used by tlottie for animated stickers
+  and emoji. [Native source](app/jni)
+
+### Requirements
+
+- Android 13 or later (API 33+) on `arm64-v8a`. The Gradle build flavor is `latest`.
+- JDK 25, Git with Git LFS, and [rustup](https://rustup.rs/).
+- `wget` and `unzip` for the Android command-line tools installer. The SDK, NDK, CMake, and
+  Rust versions are pinned in [version.properties](version.properties).
+
+<details>
+<summary>Host-specific setup</summary>
+
+- **macOS.** With Homebrew, use `brew install git git-lfs openjdk@25 rustup wget`.
+- **Linux.** Install GCC to link Rust build scripts and generate Opus DNN weights.
+- **Windows.** Run the setup scripts in [MSYS2](https://www.msys2.org/) UCRT64 with Git LFS,
+  GCC, Perl, Make, and diffutils. Set `msys2.dir` in `local.properties` before building.
+
+</details>
+
+### Build and install a debug APK
 
 ```shell
 git lfs install
@@ -17,44 +90,86 @@ git clone --recursive https://github.com/TGX-Next/Telegram-X tgx
 cd tgx
 scripts/setup-rust.sh
 scripts/setup.sh
+```
+
+If you already cloned without submodules, run `git submodule update --init --recursive` before
+setup. `scripts/setup.sh` installs the Android toolchain and prompts for app configuration if
+`local.properties` is missing. Use [local.properties.sample](local.properties.sample) as a
+reference and set `rust.dir` to the value printed by `scripts/setup-rust.sh`. Run the Rust setup
+again when `version.rust` changes.
+
+Build the debug APK with the Gradle wrapper.
+
+```shell
 ./gradlew :app:assembleLatestDebug
 ```
 
-Set `rust.dir` in `local.properties` to the value printed by `scripts/setup-rust.sh`. Run that
-script again when `version.rust` in `version.properties` changes. If the repository was cloned
-without submodules, run `git submodule update --init --recursive` first. The setup script
-configures the Android SDK, NDK and local properties; follow any additional build error messages.
-
-To install on a connected ARM64 device, run:
+To install it on a connected ARM64 device, run the install task.
 
 ```shell
 ./gradlew :app:installLatestDebug -Pabi=arm64
 ```
 
-### Faster local rebuilds
+<details>
+<summary>Build and maintenance commands</summary>
 
-Install [ccache](https://ccache.dev/) and make it available on `PATH` before configuring the
-native build. CMake automatically uses it for the app's C/C++ targets in debug and release,
-unless a compiler launcher was explicitly configured. Builds also work without ccache.
-The first compilation fills the cache; subsequent compilations with matching sources, headers
-and flags reuse the cached objects. Debug and release populate separate cache entries.
-This helps native rebuilds, including switching back to previously built code; it does not
-speed up Kotlin/Java compilation, R8 or native linking.
+| Task | Command |
+| --- | --- |
+| Check submodules and Git LFS files | `./gradlew :app:validateGitSetup` |
+| Run Android lint | `./gradlew :app:lintLatestDebug` |
+| Check the native compiler cache | `ccache --show-stats` |
+| Build without the native compiler cache | `CCACHE_DISABLE=1 ./gradlew :app:assembleLatestDebug` |
 
-Run `ccache --show-stats` to inspect hits and disk usage. To bypass the compiler cache for a
-build, use `CCACHE_DISABLE=1 ./gradlew :app:assembleLatestDebug` (or `assembleLatestRelease`).
-Avoid `clean` during normal development so Gradle and Ninja can also reuse existing outputs.
+For faster C/C++ rebuilds, install [ccache](https://ccache.dev/) and put it on `PATH` before
+configuring the native build. After the first compilation, matching sources, headers, and flags
+can reuse cached objects. Avoid `clean` during normal development so Gradle and Ninja can
+reuse their outputs.
 
-For a published build, obtain [Telegram API credentials](https://core.telegram.org/api/obtaining_api_id),
-set `telegram.api_id` and `telegram.api_hash` in `local.properties`, and configure
-[Firebase](https://firebase.google.com/docs/android/setup) for the application ID.
+</details>
+
+### Publishing a build
+
+Set `telegram.api_id` and `telegram.api_hash` in `local.properties` using your own Telegram API
+credentials. [Obtain Telegram API credentials](https://core.telegram.org/api/obtaining_api_id)
+
+For Firebase push notifications, set `google_services.file` to the `google-services.json` for
+your application ID. [Firebase setup for Android](https://firebase.google.com/docs/android/setup)
 
 ## Contributing
 
-See the [contributor guide](docs/GUIDE.md), [code style](docs/CODE_STYLE.md) and
-[pull request template](docs/PULL_REQUEST_TEMPLATE.md).
+Bug reports and patches for TGX-Next are welcome. Use the [issue template](docs/ISSUE_TEMPLATE.md)
+for reproduction steps and the [security policy](docs/SECURITY.md) for vulnerability reports.
 
-## License
+Read the [contributor guide](docs/GUIDE.md) and [code style](docs/CODE_STYLE.md) before making a
+change. Use the [pull request checklist](docs/PULL_REQUEST_TEMPLATE.md) to document how you
+verified it.
 
-Telegram X is licensed under [GNU GPL v3.0](LICENSE). Third-party components may have different
-licenses; see [third-party dependencies](docs/THIRDPARTY.md).
+## LICENSE
+
+Copyright © 2014 Telegram X authors. Additional work by TGX-Next contributors.
+
+TGX-Next is licensed under the [GNU General Public License](LICENSE), version 3 or later.
+
+```text
+Copyright (C) 2014 Telegram X authors
+Additional work by TGX-Next contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+```
+
+Third-party components may have their own licenses. [Third-party dependencies](docs/THIRDPARTY.md)
+
+[upstream-play]: https://play.google.com/store/apps/details?id=org.thunderdog.challegram
+[upstream-builds]: https://t.me/tgx_log
+[upstream-checksums]: https://t.me/tgx_bot
