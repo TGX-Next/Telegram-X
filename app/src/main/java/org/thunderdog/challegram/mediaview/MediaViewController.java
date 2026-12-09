@@ -1034,10 +1034,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     revealAnimator.cancel();
     currentThumb = null;
 
-    /*if (revealAnimator.getFactor() == 0f) {
+    // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+    if (revealAnimator.getFactor() == 0f) {
       popup.onCustomHideAnimationComplete();
+      setFullScreen(false);
       return true;
-    }*/
+    }
+    // endregion
 
     currentThumb = location;
     int animationType = forceAnimationType != -1 ? forceAnimationType : location != null ? ANIMATION_TYPE_REVEAL : ANIMATION_TYPE_FADE;
@@ -2705,6 +2708,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           mediaView.invalidateOutline();
         }
       } else {
+        // Re-register immediately on PiP exit so back press still finds this window
+        // even if the exit animation is interrupted before completion.
+        // @MadeByLLM("gemini", id = "media-back-gesture-fix")
+        context().letsRememberAboutThisWindow(popupView);
         setDifferentStuffVisible(true);
       }
 
@@ -3320,6 +3327,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+    // @MadeByLLM("gpt-6", id = "popup-back-api33")
+    if (commit && inSlideMode && lastSlideX == 0f && lastSlideY == 0f) {
+      inSlideMode = false;
+    }
+    // endregion
     if (inSlideMode || (slideAnimator != null && slideAnimator.isAnimating())) {
       return true;
     }
@@ -5231,6 +5244,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     popupView.setActivityListener(new BaseActivity.ActivityListener() {
       @Override
       public void onActivityPause () {
+        // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+        if (inSlideMode) {
+          dropSlideMode(0f, 0f, false);
+        }
+        // endregion
         mediaView.onMediaActivityPause();
         MediaItem item = stack.getCurrent();
         if (item != null && item.isViewOnce()) {
@@ -5316,11 +5334,25 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         }
         switch (e.getAction()) {
           case MotionEvent.ACTION_DOWN: {
+            // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+            if (inSlideMode) {
+              dropSlideMode(0f, 0f, false);
+            }
+            // endregion
             startX = e.getX();
             startY = e.getY();
             listenCloseBySlide = canCloseBySlide() && pipFactor == 0f && !mediaView.isZoomed() && mediaView.isBaseVisible();
             break;
           }
+          // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+          case MotionEvent.ACTION_CANCEL: {
+            listenCloseBySlide = false;
+            if (inSlideMode) {
+              dropSlideMode(0f, 0f, false);
+            }
+            break;
+          }
+          // endregion
           case MotionEvent.ACTION_MOVE: {
             if (listenCloseBySlide) {
               float x = e.getX();

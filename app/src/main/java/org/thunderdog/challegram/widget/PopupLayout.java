@@ -62,6 +62,7 @@ import org.thunderdog.challegram.util.SensitiveContentContainer;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.widget.FrameLayoutFix;
+import me.vkryl.annotation.MadeByLLM;
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.lambda.Destroyable;
@@ -371,6 +372,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
             // WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);?
             context.getWindowManager().updateViewLayout(rootView, rootView.getLayoutParams());
           }
+          // @MadeByLLM("gemini", id = "media-back-gesture-fix")
+          context.notifyBackPressAvailabilityChanged();
           return;
         } catch (Throwable t) {
           Log.e("Cannot show window", t);
@@ -422,11 +425,32 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     this.softInputMode = method;
   }
 
+  @MadeByLLM(value = "gemini", id = "media-back-gesture-fix")
+  private boolean backKeyDownInPopup;
+
   @Override
   public boolean dispatchKeyEvent (KeyEvent event) {
     // A window of its own with the soft input takes the keys from the activity
-    return UI.getContext(getContext()).silenceRingingByVolumeKey(event) ||
-      super.dispatchKeyEvent(event);
+    // region @MadeByLLM("gemini", id = "media-back-gesture-fix")
+    BaseActivity context = UI.getContext(getContext());
+    if (context.silenceRingingByVolumeKey(event)) {
+      return true;
+    }
+    if (!needRootInsets && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+        backKeyDownInPopup = true;
+        return true;
+      } else if (event.getAction() == KeyEvent.ACTION_UP) {
+        boolean handled = backKeyDownInPopup && !event.isCanceled();
+        backKeyDownInPopup = false;
+        if (handled) {
+          context.performBackPress(false);
+          return true;
+        }
+      }
+    }
+    return super.dispatchKeyEvent(event);
+    // endregion
   }
 
   public boolean isBoundWindowShowing () {
@@ -664,6 +688,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
 
     isHidden = true;
+    UI.getContext(getContext()).notifyBackPressAvailabilityChanged(); // @MadeByLLM("gemini")
 
     if (animated) {
       launchHideAnimation();
@@ -927,6 +952,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     if (showListener != null) {
       showListener.onPopupCompletelyShown(this);
     }
+    UI.getContext(getContext()).notifyBackPressAvailabilityChanged(); // @MadeByLLM("gemini")
   }
 
   @Override

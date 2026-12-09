@@ -61,6 +61,8 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
@@ -857,7 +859,11 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public final boolean onKeyUp (int keyCode, KeyEvent event) {
     if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-
+      // @MadeByLLM("gpt-6", id = "popup-back-api33")
+      if (!backKeyDownReceived && !event.isCanceled() && popupBackRegistered) {
+        performBackPress(false);
+        return true;
+      }
       backKeyDownReceived = false;
     }
     if (silenceRingingByVolumeKey(event)) {
@@ -1182,6 +1188,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
     checkAutoNightMode();
     setGestureNavigationEnabled(Screen.isGesturalNavigationEnabled(getResources()));
+    notifyBackPressAvailabilityChanged(); // @MadeByLLM("gemini")
     Intents.revokeFileReadPermissions();
     enableFocus();
     if (timeFilter == null) {
@@ -1308,6 +1315,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         forgottenWindows.valueAt(i).onActivityDestroy();
       }
     }
+    updatePopupBackInvokedCallback(); // @MadeByLLM("gpt-6")
     checkAutoNightMode();
     UI.clearContext(this);
     TdlibManager.instance().player().removeTrackChangeListener(this);
@@ -1503,6 +1511,39 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
   private @BackPressMode int backPressMode = BackPressMode.SYSTEM_ACTION_REQUIRED;
 
+  // region @MadeByLLM("gpt-6", id = "popup-back-api33")
+  private final OnBackInvokedCallback popupBackCallback = () -> performBackPress(false);
+  private boolean popupBackRegistered;
+
+  private @Nullable PopupLayout activePopupWindow () {
+    for (int i = windows.size() - 1; i >= 0; i--) {
+      PopupLayout window = windows.get(i);
+      if (window.isBoundWindowShowing() && !window.isWindowHidden()) {
+        return window;
+      }
+    }
+    return null;
+  }
+
+  private void updatePopupBackInvokedCallback () {
+    // Overlay priority would otherwise intercept Back before the keyboard.
+    boolean enable = !isPasscodeShowing && !isKeyboardVisible &&
+      getActivityState() != UI.State.DESTROYED && activePopupWindow() != null;
+    if (enable == popupBackRegistered) {
+      return;
+    }
+    if (enable) {
+      getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+        OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+        popupBackCallback
+      );
+    } else {
+      getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(popupBackCallback);
+    }
+    popupBackRegistered = enable;
+  }
+  // endregion
+
   public void notifyBackPressAvailabilityChanged () {
     @BackPressMode int backPressMode = handleOnBackPress(false, false);
     this.backPressMode = backPressMode;
@@ -1510,6 +1551,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (backPressedCallback.isEnabled() != isEnabled) {
       backPressedCallback.setEnabled(isEnabled);
     }
+    updatePopupBackInvokedCallback(); // @MadeByLLM("gemini")
   }
 
   public void performBackPress (boolean fromTop) {
@@ -1585,6 +1627,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   public void onKeyboardStateChanged (boolean visible) {
     navigation.onKeyboardStateChanged(visible);
     this.isKeyboardVisible = visible;
+    updatePopupBackInvokedCallback(); // @MadeByLLM("gpt-6")
     if (statusBar != null) {
       statusBar.updateVisible();
     }
@@ -2562,21 +2605,19 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   public boolean dismissLastOpenWindow (boolean byKeyPress, boolean byBackPress, boolean byHeaderBackPress, boolean commit) {
-    final int size = windows.size();
-    for (int i = size - 1; i >= 0; i--) {
-      PopupLayout window = windows.get(i);
-      if (window.isBoundWindowShowing()) {
-        if (byKeyPress && window.canHideKeyboard()) {
-          return commit || window.hideSoftwareKeyboard();
-        }
-        if (byBackPress && window.performOnBackPressed(byHeaderBackPress, commit)) {
-          return true;
-        }
-        if (commit) {
-          window.hideWindow(true);
-        }
+    // @MadeByLLM("gpt-6", id = "popup-back-api33")
+    PopupLayout window = activePopupWindow();
+    if (window != null) {
+      if (byKeyPress && window.canHideKeyboard()) {
+        return commit || window.hideSoftwareKeyboard();
+      }
+      if (byBackPress && window.performOnBackPressed(byHeaderBackPress, commit)) {
         return true;
       }
+      if (commit) {
+        window.hideWindow(true);
+      }
+      return true;
     }
     return false;
   }
