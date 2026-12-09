@@ -77,6 +77,8 @@ import org.thunderdog.challegram.widget.ForceTouchView;
 import org.thunderdog.challegram.widget.SparseDrawableView;
 
 import java.io.File;
+import java.util.Collections;
+import java.util.List;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
@@ -85,6 +87,9 @@ import me.vkryl.core.ColorUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.Destroyable;
+import tgx.player.SoftwareVideo;
+import tgx.player.VideoDecoderOption;
+import tgx.player.VideoFailure;
 import tgx.td.Td;
 
 public class MediaCellView extends ViewGroup implements
@@ -1910,7 +1915,17 @@ public class MediaCellView extends ViewGroup implements
   // Video
 
   public interface Callback {
-    default boolean onDisplayError (@NonNull PlaybackException error, @Nullable MediaItem item) {
+    default boolean onDisplayError (
+      @NonNull PlaybackException error,
+      @Nullable MediaItem item,
+      boolean needsConnection
+    ) {
+      return false;
+    }
+    default boolean onSoftwareVideo (MediaItem item, SoftwareVideo softwareVideo) {
+      return false;
+    }
+    default boolean onVideoFailure (MediaItem item, VideoFailure failure) {
       return false;
     }
     void onCanSeekChanged (MediaItem item, boolean canSeek);
@@ -1931,12 +1946,11 @@ public class MediaCellView extends ViewGroup implements
     if (media != null && media.isVideo() && (Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE || media.isLoaded())) {
       if ((!isPlaying && !hideStaticView && !media.isAutoplay()) || view != getParent()) {
         setHideStaticView(true, true);
-        if (playerView != null) {
+        if (playerView != null && !playerView.showFailureAgain()) {
           playerView.playPause();
         }
         return true;
       }
-      return false;
     }
     return false;
   }
@@ -2035,12 +2049,18 @@ public class MediaCellView extends ViewGroup implements
     if (playerView == null) {
       videoParentView = new CellVideoView(getContext());
       videoParentView.setLayoutParams(FrameLayoutFix.newParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-      playerView = new VideoPlayerView(getContext(), videoParentView, 0, enableCropping, (error, item) -> {
-        if (callback == null || !callback.onDisplayError(error, item)) {
-          boolean isGif = item != null && item.isGifType();
-          UI.showToast(U.isUnsupportedFormat(error) ? (isGif ? R.string.GifPlaybackUnsupported : R.string.VideoPlaybackUnsupported) : (isGif ? R.string.GifPlaybackError : R.string.VideoPlaybackError), Toast.LENGTH_SHORT);
+      playerView = new VideoPlayerView(
+        getContext(),
+        videoParentView,
+        0,
+        enableCropping,
+        (error, item, needsConnection) -> {
+          if (callback == null || !callback.onDisplayError(error, item, needsConnection)) {
+            String text = VideoPlayerView.getErrorText(getContext(), error, item, needsConnection);
+            UI.showToast(text, needsConnection ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT);
+          }
         }
-      });
+      );
       playerView.forceLooping(forceTouchMode);
       playerView.setCallback(this);
       hideStaticView = true;
@@ -2127,6 +2147,42 @@ public class MediaCellView extends ViewGroup implements
   @Override
   public void onPlayError () {
     bufferingProgressView.setProgressVisible(false, false);
+  }
+
+  public @Nullable String getVideoDecoderName () {
+    return playerView != null ? playerView.getVideoDecoderName() : null;
+  }
+
+  public List<VideoDecoderOption> getVideoDecoders () {
+    return playerView != null ? playerView.getVideoDecoders() : Collections.emptyList();
+  }
+
+  public void chooseVideoDecoder (VideoDecoderOption decoder) {
+    if (playerView != null) {
+      playerView.chooseVideoDecoder(decoder);
+    }
+  }
+
+  public void checkSoftwareVideo () {
+    if (playerView != null) {
+      playerView.checkSoftwareVideo();
+    }
+  }
+
+  public void setVideoPlaying (boolean isPlaying) {
+    if (playerView != null && playerView.isPlaying() != isPlaying) {
+      playerView.playPause();
+    }
+  }
+
+  @Override
+  public boolean onSoftwareVideo (SoftwareVideo softwareVideo) {
+    return callback != null && callback.onSoftwareVideo(media, softwareVideo);
+  }
+
+  @Override
+  public boolean onVideoFailure (VideoFailure failure) {
+    return callback != null && callback.onVideoFailure(media, failure);
   }
 
   @Override

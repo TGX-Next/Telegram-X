@@ -1244,6 +1244,7 @@ public class PasscodeController extends ViewController<PasscodeController.Args> 
     if (biometricsView != null) {
       biometricsView.showError(isFatal);
     }
+    CancellationSignal signal = biometricsSignal;
     runOnUiThreadOptional(() -> {
       if (tooltipInfo != null) {
         tooltipInfo.hideNow();
@@ -1253,7 +1254,11 @@ public class PasscodeController extends ViewController<PasscodeController.Args> 
         (controllerMode == MODE_UNLOCK_SETUP && isOnlyBiometrics))) {
         navigateBack();
       } else {
-        isBiometricAuthenticationActive = false;
+        // After a finger that didn't match or a hint the session goes on until its owner ends it
+        // A prompt opened during the 2 s keeps the flag
+        if (isFatal && biometricsSignal == signal) {
+          isBiometricAuthenticationActive = false;
+        }
         if (swirlView != null) {
           swirlView.setState(SwirlView.State.ON, true);
         }

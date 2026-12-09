@@ -220,6 +220,20 @@ val generateOpusDnnWeightsTask = tasks.register<GenerateOpusDnnWeightsTask>(
   ))
 }
 
+val deflatePrismaGrammarsTask = tasks.register<DeflateFileTask>(
+  "deflatePrismaGrammars"
+) {
+  group = "Setup"
+  description = "Compresses the grammars of libprisma, which libtgxjni.so includes"
+  inputFile.set(layout.projectDirectory.file(
+    "jni/third_party/libprisma/libprisma/grammars.dat"
+  ))
+  outputFile.set(layout.buildDirectory.file(
+    "generated/tgx/prisma/grammars.dat.z"
+  ))
+  dependsOn(validateGitSetupTask)
+}
+
 val buildLibvpxTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
   globalAbiFilters.map { abiFilter ->
     Pair(Pair(sdkVariant.flavor, abiFilter), tasks.register<BuildLibvpxTask>(
@@ -660,6 +674,9 @@ android {
             ),
             "TLOTTIE_DIR" to layout.buildDirectory.dir(
               "generated/tgx/tlottie/${variant.flavor}"
+            ),
+            "PRISMA_GRAMMARS_DIR" to layout.buildDirectory.dir(
+              "generated/tgx/prisma"
             )
           ).map {
             "-D${it.key}=${it.value.get().asFile.absoluteFile.invariantSeparatorsPath}"
@@ -752,7 +769,8 @@ android {
 
       nativeBuildTasks.addAll(arrayOf(
         patchJetpackMediaTasks[sdkVariant.jetpackMediaFlavor]!!,
-        patchOpusTask
+        patchOpusTask,
+        deflatePrismaGrammarsTask
       ))
 
       val abiFilters = variant.findAbiFilters(globalAbiFilters)
@@ -983,6 +1001,7 @@ dependencies {
   implementation(libs.androidx.constraintlayout.latest)
   implementation(libs.androidx.viewpager.latest)
   implementation(libs.androidx.browser.latest)
+  implementation(libs.androidx.webkit.latest)
   implementation(libs.androidx.work.runtime.latest)
   implementation(libs.androidx.exifinterface.latest)
   implementation(libs.androidx.biometric)
@@ -995,6 +1014,8 @@ dependencies {
   implementation(libs.androidx.camera.lifecycle.latest)
   implementation(libs.androidx.camera.view.latest)
   implementation(libs.androidx.camera.mlkit.vision.latest)
+  implementation(libs.androidx.credentials.latest)
+  implementation(libs.androidx.credentials.play.services.auth.latest)
   // Google Play Services: https://developers.google.com/android/guides/releases
   implementation(libs.google.play.services.base.latest)
   implementation(libs.google.play.services.basement.latest)

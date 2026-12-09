@@ -22,7 +22,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
-import android.os.Build;
 import android.os.OperationCanceledException;
 import android.os.SystemClock;
 import android.provider.MediaStore;
@@ -54,6 +53,9 @@ import me.vkryl.core.StringUtils;
 public class ImageReader {
   public static final int LARGE_IMAGE_LIMIT = 1024;
   private static final int MAX_WEBP_SIZE = 4096;
+  // RecordingCanvas.MAX_BITMAP_SIZE: Android 7+ refuses to draw a larger bitmap
+  private static final int MAX_BITMAP_BYTES = 100 * 1024 * 1024;
+  private static final int MAX_BYTES_PER_PIXEL = 8;
 
   private static ImageReader instance;
 
@@ -206,6 +208,16 @@ public class ImageReader {
                 decoder.setTargetSize(width = (int) ((float) width * ratio), height = (int) ((float) height * ratio));
               }
             }
+            long pixels = (long) width * height;
+            if (pixels * MAX_BYTES_PER_PIXEL > MAX_BITMAP_BYTES) {
+              // ImageDecoder tells its config only after decoding, BitmapFactory picks the same
+              double scale = Math.sqrt((double) MAX_BITMAP_BYTES / (pixels * bytesPerPixel(path)));
+              if (scale < 1.0) {
+                width = (int) (width * scale);
+                height = (int) (height * scale);
+                decoder.setTargetSize(width, height);
+              }
+            }
             if (needSquare && width != height) {
               if (width > height) {
                 decoder.setCrop(new Rect(width / 2 - height / 2, 0, width / 2 + height / 2 + height % 2, height));
@@ -266,6 +278,19 @@ public class ImageReader {
     } else {
       opts.inPreferredConfig = Bitmap.Config.RGB_565;
     }
+    int bytesPerPixel = bytesPerPixel(opts);
+    if (bytesPerPixel > 2 &&
+      opts.inPreferredConfig == Bitmap.Config.RGB_565 &&
+      !fitsCanvas(opts.outWidth, opts.outHeight, opts.inSampleSize, bytesPerPixel)) {
+      // Bounds were read for ARGB_8888, and only opaque images get RGB_565
+      opts.inJustDecodeBounds = true;
+      decodeFile(path, opts);
+      opts.inJustDecodeBounds = false;
+      bytesPerPixel = bytesPerPixel(opts);
+    }
+    while (!fitsCanvas(opts.outWidth, opts.outHeight, opts.inSampleSize, bytesPerPixel)) {
+      opts.inSampleSize *= 2;
+    }
 
     File cacheFile = new File(path);
 
@@ -311,6 +336,18 @@ public class ImageReader {
         if (mimeType != null && !"image/webp".equals(mimeType)) {
           Log.e(Log.TAG_IMAGE_LOADER, "#%s: Not WebP, retry with system decoder: %s", file.toString(), mimeType);
           isWebP = false;
+          opts.inJustDecodeBounds = true;
+          decodeFile(path, opts);
+          opts.inJustDecodeBounds = false;
+          int size = file.getSize();
+          // BitmapFactory rounds it down to a power of two
+          int sampleSize =
+            Integer.highestOneBit(size != 0 ? calculateInSampleSize(opts, size, size) : 1);
+          int maxSide = Math.max(opts.outWidth, opts.outHeight);
+          while ((maxSide + sampleSize - 1) / sampleSize > MAX_WEBP_SIZE) {
+            sampleSize *= 2;
+          }
+          opts.inSampleSize = sampleSize;
         }
       }
 
@@ -599,6 +636,32 @@ public class ImageReader {
 
   public static int calculateInSampleSize (BitmapFactory.Options options, int reqWidth, int reqHeight) {
     return calculateInSampleSize(options.outWidth, options.outHeight, reqWidth, reqHeight);
+  }
+
+  private static boolean fitsCanvas (int width, int height, int sampleSize, int bytesPerPixel) {
+    long pixels = (long) ((width + sampleSize - 1) / sampleSize) *
+      ((height + sampleSize - 1) / sampleSize);
+    return pixels * bytesPerPixel <= MAX_BITMAP_BYTES;
+  }
+
+  private static int bytesPerPixel (BitmapFactory.Options opts) {
+    if (opts.outConfig == Bitmap.Config.RGBA_F16) {
+      return MAX_BYTES_PER_PIXEL;
+    }
+    if (opts.outConfig == Bitmap.Config.RGB_565) {
+      return 2;
+    }
+    // Decoders give RGB_565 only to opaque images, and only a JPEG is opaque by its format
+    boolean opaque565 = opts.inPreferredConfig == Bitmap.Config.RGB_565 &&
+      "image/jpeg".equals(opts.outMimeType);
+    return opaque565 ? 2 : 4;
+  }
+
+  private static int bytesPerPixel (String path) {
+    BitmapFactory.Options opts = new BitmapFactory.Options();
+    opts.inJustDecodeBounds = true;
+    decodeFile(path, opts);
+    return bytesPerPixel(opts);
   }
 
   public static int ceilInSampleSize (int width, int height, int reqWidth, int reqHeight) {

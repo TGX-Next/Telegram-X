@@ -15,7 +15,6 @@
 // region @MadeByLLM("gpt-6", id = "android13-arm64")
 package org.thunderdog.challegram.core;
 
-import android.os.Build;
 import android.os.SystemClock;
 
 import androidx.annotation.IntDef;
@@ -24,6 +23,7 @@ import androidx.annotation.Nullable;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.os.CancellationSignal;
+import androidx.fragment.app.FragmentManager;
 
 import org.thunderdog.challegram.BaseActivity;
 import org.thunderdog.challegram.tool.UI;
@@ -104,20 +104,36 @@ public class BiometricAuthentication {
   private static class BiometricsCallback extends BiometricPrompt.AuthenticationCallback {
     private final Callback callback;
     private final boolean strong;
+    private final CancellationSignal signal;
+    private final Runnable onComplete;
 
-    public BiometricsCallback (Callback callback, boolean strong) {
+    public BiometricsCallback (
+      Callback callback,
+      boolean strong,
+      CancellationSignal signal,
+      Runnable onComplete
+    ) {
       this.callback = callback;
       this.strong = strong;
+      this.signal = signal;
+      this.onComplete = onComplete;
     }
 
     @Override
     public final void onAuthenticationError (int errorCode, @NonNull CharSequence errString) {
-      callback.onAuthenticationError(StringUtils.isEmpty(errString) ? "Error " + errorCode : errString, true);
-      onComplete();
+      if (!signal.isCanceled()) {
+        CharSequence message = StringUtils.isEmpty(errString) ? "Error " + errorCode : errString;
+        callback.onAuthenticationError(message, true);
+      }
+      onComplete.run();
     }
 
     @Override
     public final void onAuthenticationSucceeded (@NonNull BiometricPrompt.AuthenticationResult result) {
+      if (signal.isCanceled()) {
+        onComplete.run();
+        return;
+      }
       int authenticationType = result.getAuthenticationType();
       switch (authenticationType) {
         case BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL:
@@ -130,19 +146,38 @@ public class BiometricAuthentication {
         default:
           throw new UnsupportedOperationException(Integer.toString(authenticationType));
       }
-      onComplete();
+      onComplete.run();
     }
 
     @Override
     public final void onAuthenticationFailed () {
-      callback.onAuthenticationError("Try again.", false);
+      if (!signal.isCanceled()) {
+        callback.onAuthenticationError("Try again.", false);
+      }
     }
-
-    protected void onComplete () { }
   }
 
   private static CancellationSignal pendingSignal;
+  // androidx.biometric gives an answer to whichever prompt of the activity is there when it comes
+  private static @Nullable Object unansweredPrompt;
+  private static @Nullable CancellableRunnable afterAnswer;
   private static long lastTimestamp;
+
+  private static long delayAfterPrevious () {
+    if (lastTimestamp == 0) {
+      return 0;
+    }
+    return Math.max(0L, 600L - (SystemClock.uptimeMillis() - lastTimestamp));
+  }
+
+  private static void startAfterAnswer () {
+    unansweredPrompt = null;
+    CancellableRunnable act = afterAnswer;
+    afterAnswer = null;
+    if (act != null) {
+      UI.post(act, delayAfterPrevious());
+    }
+  }
 
   public static CancellationSignal authenticate (
     BaseActivity context,
@@ -156,6 +191,16 @@ public class BiometricAuthentication {
       pendingSignal.cancel();
     }
     CancellationSignal signal = new CancellationSignal();
+    Object token = new Object();
+    Runnable onComplete = () -> {
+      lastTimestamp = SystemClock.uptimeMillis();
+      if (pendingSignal == signal) {
+        pendingSignal = null;
+      }
+      if (unansweredPrompt == token) {
+        startAfterAnswer();
+      }
+    };
     BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
       .setConfirmationRequired(false)
       .setAllowedAuthenticators(
@@ -164,43 +209,74 @@ public class BiometricAuthentication {
       .setTitle(title)
       .setNegativeButtonText(negativeButtonText)
       .build();
-    BiometricPrompt prompt = new BiometricPrompt(context, new BiometricsCallback(callback, strong) {
-      @Override
-      protected void onComplete () {
-        lastTimestamp = SystemClock.uptimeMillis();
-        if (pendingSignal == signal) {
-          pendingSignal = null;
-        }
-      }
-    });
     pendingSignal = signal;
-    CancellableRunnable act = new CancellableRunnable() {
+    class PromptRequest extends CancellableRunnable {
+      private @Nullable BiometricPrompt prompt;
+
       @Override
       public void act () {
-        if (context.isFinishing() || context.getSupportFragmentManager().isDestroyed()) {
+        FragmentManager fragmentManager = context.getSupportFragmentManager();
+        // androidx.biometric starts no prompt after onSaveInstanceState, so no answer would come
+        if (context.isFinishing() || fragmentManager.isDestroyed() ||
+          fragmentManager.isStateSaved()) {
           if (pendingSignal == signal) {
             pendingSignal = null;
           }
           return;
         }
+        if (unansweredPrompt != null) {
+          afterAnswer = this;
+          // The answer may never come, e.g. when the activity of that prompt is gone
+          UI.post(() -> {
+            if (afterAnswer == this) {
+              startAfterAnswer();
+            }
+          }, 1000L);
+          return;
+        }
+        long delay = delayAfterPrevious();
+        if (delay > 0) {
+          UI.post(this, delay);
+          return;
+        }
+        unansweredPrompt = token;
         lastTimestamp = SystemClock.uptimeMillis();
-        prompt.authenticate(info);
+        prompt = new BiometricPrompt(
+          context,
+          new BiometricsCallback(callback, strong, signal, onComplete)
+        );
+        try {
+          prompt.authenticate(info);
+        } catch (IllegalStateException ignored) {
+          // AndroidX can close the new fragment on an earlier prompt's event.
+          if (!signal.isCanceled()) {
+            callback.onAuthenticationError("Try again.", true);
+          }
+          onComplete.run();
+        }
       }
-    };
+
+      void cancelPrompt () {
+        if (prompt != null) {
+          prompt.cancelAuthentication();
+        }
+      }
+    }
+    PromptRequest act = new PromptRequest();
     signal.setOnCancelListener(() -> {
-      prompt.cancelAuthentication();
+      lastTimestamp = SystemClock.uptimeMillis();
+      act.cancelPrompt();
       act.cancel();
+      if (afterAnswer == act) {
+        afterAnswer = null;
+      }
       if (pendingSignal == signal) {
         pendingSignal = null;
       }
     });
 
-    long delay = lastTimestamp == 0 ? 0 : Math.max(0L, Math.min(600L, SystemClock.uptimeMillis() - lastTimestamp));
-    if (delay > 0) {
-      UI.post(act, delay);
-    } else {
-      act.run();
-    }
+    // Never in onResume, before the fragment transactions pending from onStart run
+    UI.post(act, delayAfterPrevious());
     return signal;
   }
 }

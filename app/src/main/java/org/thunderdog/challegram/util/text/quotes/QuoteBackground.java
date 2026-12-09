@@ -73,7 +73,7 @@ public class QuoteBackground implements StickyElements.Element {
   public static final int QUOTE_ICON_RIGHT = 19;
   public static final int QUOTE_ICON_SIZE = 16;
   public static final int CODE_RIGHT_PADDING = 11;
-  private static final int CODE_HEADER_HEIGHT = 30;
+  static final int CODE_HEADER_HEIGHT = 30;
   private static final float CODE_ICON_BUTTON_RADIUS = 14f;
   private static final float CODE_ICON_BUTTON_END = 20f;
   private static final float CODE_ICON_BUTTON_STEP = 32f;
@@ -127,7 +127,7 @@ public class QuoteBackground implements StickyElements.Element {
     this.ripple = new RippleDrawable();
 
     this.isCode = entity.isCodeBlock();
-    this.title = isCode ? getTitle(entity) : null;
+    this.title = isCode ? getCodeTitle(entity.getCodeLanguage()) : null;
     this.headerHeight = Screen.dp(getHeaderHeight(entity));
     this.copyRipple = isCode ? new RippleDrawable() : null;
     this.switchRipple = isCode && text.canSwitchCodeBlock(entity) ? new RippleDrawable() : null;
@@ -144,8 +144,7 @@ public class QuoteBackground implements StickyElements.Element {
   // Titles of languages, which would be made again on each layout
   private static final LruCache<String, String> languageTitles = new LruCache<>(32);
 
-  private static String getTitle (TextEntity entity) {
-    final String language = entity.getCodeLanguage();
+  static String getCodeTitle (@Nullable String language) {
     if (StringUtils.isEmpty(language)) {
       return getDefaultTitle();
     }
@@ -174,7 +173,7 @@ public class QuoteBackground implements StickyElements.Element {
     return defaultTitle;
   }
 
-  private static TextPaint getHeaderPaint (int color) {
+  static TextPaint getHeaderPaint (int color) {
     return Paints.getMediumTextPaint(CODE_HEADER_TEXT_SIZE, color, false);
   }
 
@@ -183,7 +182,7 @@ public class QuoteBackground implements StickyElements.Element {
   private static float titleWidthsTextSize;
   private static Typeface titleWidthsTypeface;
 
-  private static synchronized float getTitleWidth (String title) {
+  static synchronized float getTitleWidth (String title) {
     final TextPaint paint = getHeaderPaint(0);
     if (paint.getTextSize() != titleWidthsTextSize || paint.getTypeface() != titleWidthsTypeface) {
       titleWidths.evictAll();
@@ -861,19 +860,7 @@ public class QuoteBackground implements StickyElements.Element {
     if (needClipTitle) {
       c.clipRect(textLeft, bounds.top, titleRight, headerBottom);
     }
-    final int length = title.length();
-    // drawTextRun doesn't analyze direction of the text, unlike drawText, but came in Android 6.0
-    c.drawTextRun(
-      title,
-      0,
-      length,
-      0,
-      length,
-      textLeft,
-      headerBaseline,
-      false,
-      getHeaderPaint(lineColor)
-    );
+    drawCodeTitle(c, title, textLeft, headerBaseline, getHeaderPaint(lineColor));
     if (needClipTitle) {
       Views.restore(c, saveCount);
     }
@@ -901,6 +888,12 @@ public class QuoteBackground implements StickyElements.Element {
         paint
       );
     }
+  }
+
+  static void drawCodeTitle (Canvas c, String title, float x, float baseline, TextPaint paint) {
+    final int length = title.length();
+    // drawTextRun doesn't analyze direction of the text, unlike drawText, but came in Android 6.0
+    c.drawTextRun(title, 0, length, 0, length, x, baseline, false, paint);
   }
 
   private void drawSwitchIcon (

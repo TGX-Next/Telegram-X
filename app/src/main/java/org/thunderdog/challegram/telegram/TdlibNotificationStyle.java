@@ -330,7 +330,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         if (!TD.isFileLoaded(file)) {
           tdlib.files().syncFile(file, null, SYNC_FILE_TIMEOUT);
         }
-        if (!TD.isFileLoaded(file)) {
+        if (!TD.isFileLoaded(file) && !tdlib.isNetworkWithheld()) {
           cloudReferences = new ArrayList<>(1);
           cloudReferences.add(file);
           tdlib.files().addCloudReference(file, TdlibFilesManager.PRIORITY_NOTIFICATION_MEDIA, this, true);
@@ -910,6 +910,9 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
   }
 
   private void downloadFile (TdApi.File file, int priority, long timeout) {
+    if (tdlib.isNetworkWithheld()) {
+      return;
+    }
     CancellationSignal cancellationSignal = new CancellationSignal();
     pendingDownloadOperations.offer(cancellationSignal);
     tdlib.files().downloadFileSync(file, priority, timeout, null, null, cancellationSignal);
@@ -1187,7 +1190,16 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         style.setBigContentTitle(contentTitle);
         for (int i = notifications.size() - 1, addedCount = 0; i >= 0 && addedCount < 7; i--, addedCount++) {
           TdlibNotification notification = notifications.get(i);
-          style.addLine(getTickerText(tdlib, helper, allowPreview, tdlib.chatStrict(notification.group().getChatId()), notification, !singleSender, singleSender, hasCustomText));
+          style.addLine(getTickerText(
+            tdlib,
+            helper,
+            allowPreview,
+            tdlib.chat(notification.group().getChatId()),
+            notification,
+            !singleSender,
+            singleSender,
+            hasCustomText
+          ));
         }
         boolean multi = tdlib.context().isMultiUser();
         if (multi && displayingChatsCount > 1) {
