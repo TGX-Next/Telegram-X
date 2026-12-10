@@ -278,8 +278,7 @@ public class TextPart {
       startXPadding = lineStartMargin;
       endXPadding = lineEndMargin;
     }
-    boolean rtl = isRtl();
-    if ((rtl || source.alignRight()) && endX != startX) {
+    if (source.alignRight(isRtl()) && endX != startX) {
       int lineWidth = source.getLineWidth(lineIndex);
       x = endX - lineWidth + this.x - endXPadding;
       if (lineIndex + 1 == source.getLineCount()) {

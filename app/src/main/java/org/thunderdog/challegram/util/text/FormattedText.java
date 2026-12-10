@@ -463,7 +463,8 @@ public class FormattedText {
         TdApi.RichTextCustomEmoji customEmoji = (TdApi.RichTextCustomEmoji) in;
         String alternative = customEmoji.alternativeText.isEmpty() ? "▫" : customEmoji.alternativeText;
         TextEntityCustom custom = new TextEntityCustom(context, context.tdlib(), alternative,
-          offset[0], offset[0] + alternative.length(), flags, openParameters).setEmoji(customEmoji);
+          offset[0], offset[0] + alternative.length(), flags, openParameters)
+          .setEmoji(customEmoji).setReferenceAnchorName(referenceAnchorName).setCopyLink(copyLink);
         if (linkType != TextEntityCustom.LINK_TYPE_NONE) {
           custom.setLink(linkOffset, linkLength, linkType, link, linkCached);
           custom.setButton(inlineButton);
@@ -480,9 +481,12 @@ public class FormattedText {
           break;
         }
         TextEntityCustom custom = new TextEntityCustom(context, context.tdlib(), "",
-          offset[0], offset[0] + 1, flags, openParameters).setMathematicalExpression(math);
+          offset[0], offset[0] + 1, flags, openParameters)
+          .setMathematicalExpression(math).setReferenceAnchorName(referenceAnchorName)
+          .setCopyLink(copyLink);
         if (linkType != TextEntityCustom.LINK_TYPE_NONE) {
           custom.setLink(linkOffset, linkLength, linkType, link, linkCached);
+          custom.setButton(inlineButton);
           linkLength[0]++;
         }
         out.append('\ufffc');
@@ -492,7 +496,10 @@ public class FormattedText {
       }
       case TdApi.RichTextButton.CONSTRUCTOR: {
         TdApi.InlineButton button = ((TdApi.RichTextButton) in).button;
-        parseRichText(context, button.text, out, entities, offset, flags | TextEntityCustom.FLAG_CLICKABLE, linkOffset, new int[1], TextEntityCustom.LINK_TYPE_BUTTON, null, true, referenceAnchorName, null, new TdlibUi.UrlOpenParameters(openParameters), button);
+        parseRichText(context, button.text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_CLICKABLE, offset[0], new int[1],
+          TextEntityCustom.LINK_TYPE_BUTTON, null, !(button.style instanceof TdApi.ButtonStyleLink),
+          referenceAnchorName, null, openParameters, button);
         break;
       }
       case TdApi.RichTextDiff.CONSTRUCTOR: {
@@ -500,9 +507,10 @@ public class FormattedText {
         if (!Td.isEmpty(textDiff.oldText)) {
           parseRichText(context, new TdApi.RichTextStrikethrough(textDiff.oldText), out, entities,
             offset, flags, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName,
-            copyLink, openParameters);
+            copyLink, openParameters, inlineButton);
         }
-        parseRichText(context, textDiff.text, out, entities, offset, flags, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, textDiff.text, out, entities, offset, flags, linkOffset, linkLength,
+          linkType, link, linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextIcon.CONSTRUCTOR: {
@@ -512,6 +520,7 @@ public class FormattedText {
           .setIcon(icon);
         if (linkType != TextEntityCustom.LINK_TYPE_NONE) {
           custom.setLink(linkOffset, linkLength, linkType, link, linkCached);
+          custom.setButton(inlineButton);
         }
         entities.add(custom);
         break;
@@ -529,41 +538,59 @@ public class FormattedText {
         break;
       }
       case TdApi.RichTextBold.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextBold) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_BOLD, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextBold) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_BOLD, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextItalic.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextItalic) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_ITALIC, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextItalic) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_ITALIC, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextUnderline.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextUnderline) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_UNDERLINE, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextUnderline) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_UNDERLINE, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextFixed.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextFixed) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_MONOSPACE, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextFixed) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_MONOSPACE, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextStrikethrough.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextStrikethrough) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_STRIKETHROUGH, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextStrikethrough) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_STRIKETHROUGH, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextSubscript.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextSubscript) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_SUBSCRIPT, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextSubscript) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_SUBSCRIPT, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextSuperscript.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextSuperscript) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_SUPERSCRIPT, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextSuperscript) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_SUPERSCRIPT, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextMarked.CONSTRUCTOR: {
-        parseRichText(context, ((TdApi.RichTextMarked) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_MARKED, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextMarked) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_MARKED, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         break;
       }
       case TdApi.RichTextSpoiler.CONSTRUCTOR: {
         int startEntity = entities.size();
         int startOffset = offset[0];
-        parseRichText(context, ((TdApi.RichTextSpoiler) in).text, out, entities, offset, flags | TextEntityCustom.FLAG_SPOILER, linkOffset, linkLength, linkType, link, linkCached, referenceAnchorName, copyLink, openParameters);
+        parseRichText(context, ((TdApi.RichTextSpoiler) in).text, out, entities, offset,
+          flags | TextEntityCustom.FLAG_SPOILER, linkOffset, linkLength, linkType, link,
+          linkCached, referenceAnchorName, copyLink, openParameters, inlineButton);
         TdApi.TextEntity spoiler = new TdApi.TextEntity(startOffset, offset[0] - startOffset,
           new TdApi.TextEntityTypeSpoiler());
         for (int i = startEntity; i < entities.size(); i++) {
@@ -598,7 +625,13 @@ public class FormattedText {
       }
       case TdApi.RichTextDateTime.CONSTRUCTOR: {
         TdApi.RichTextDateTime dateTime = (TdApi.RichTextDateTime) in;
-        parseRichText(context, dateTime.text, out, entities, offset, flags | TextEntityCustom.FLAG_CLICKABLE, linkOffset, new int[1], TextEntityCustom.LINK_TYPE_DATE_TIME, Integer.toString(dateTime.unixTime), linkCached, referenceAnchorName, null, openParameters);
+        String formatted = Lang.richDateTime(dateTime.unixTime, dateTime.formattingType);
+        TdApi.RichText display = formatted != null ? new TdApi.RichTextPlain(formatted) :
+          dateTime.text;
+        parseRichText(context, display, out, entities, offset,
+          flags | TextEntityCustom.FLAG_CLICKABLE, offset[0], new int[1],
+          TextEntityCustom.LINK_TYPE_DATE_TIME, Integer.toString(dateTime.unixTime), linkCached,
+          referenceAnchorName, null, openParameters);
         break;
       }
       case TdApi.RichTextHashtag.CONSTRUCTOR: {

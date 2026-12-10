@@ -127,6 +127,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   public static final int FLAG_NO_SPACING = 1 << 20;
   public static final int FLAG_ALWAYS_BREAK = 1 << 21;
   public static final int FLAG_WRAP_CODE_BLOCKS = 1 << 22;
+  public static final int FLAG_ALIGN_LEFT = 1 << 28;
 
   private static final int FLAG_DESTROYED = 1 << 23;
   private static final int FLAG_IN_LONG_PRESS = 1 << 24;
@@ -704,20 +705,33 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     return entities != null ? entities.length : 0;
   }
 
-  public int findAnchorLineIndex (String anchor) {
-    if (entities != null && parts != null) {
-      for (TextEntity entity : entities) {
-        if (entity.hasAnchor(anchor)) {
-          int index = entity.getStart();
-          for (TextPart part : parts) {
-            if (index >= part.getStart() && index < part.getEnd()) {
-              return part.getLineIndex();
-            }
-          }
+  public int findAnchorTop (String anchor) {
+    if (entities == null || parts == null) {
+      return 0;
+    }
+    for (TextEntity entity : entities) {
+      if (!entity.hasAnchor(anchor)) {
+        continue;
+      }
+      int index = entity.getStart();
+      TextPart next = null, previous = null;
+      for (TextPart part : parts) {
+        if (part.getLine() != originalText) {
+          continue;
+        }
+        if (part.getStart() <= index && index < part.getEnd()) {
+          return part.getY();
+        }
+        if (part.getStart() >= index && (next == null || part.getStart() < next.getStart())) {
+          next = part;
+        }
+        if (part.getEnd() <= index && (previous == null || part.getEnd() > previous.getEnd())) {
+          previous = part;
         }
       }
+      return next != null ? next.getY() : previous != null ? previous.getY() : 0;
     }
-    return -1;
+    return 0;
   }
 
   public int getTotalEmojiCount () {
@@ -2824,7 +2838,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   }
 
   public boolean getLastLineIsRtl () {
-    return (parts != null && !parts.isEmpty() && parts.get(parts.size() - 1).isRtl()) || alignRight();
+    return alignRight(parts != null && !parts.isEmpty() && parts.get(parts.size() - 1).isRtl());
   }
 
   public boolean isFullyRtl () {
@@ -2849,6 +2863,10 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
 
   public boolean alignRight () {
     return (textFlags & FLAG_ALIGN_RIGHT) != 0;
+  }
+
+  boolean alignRight (boolean paragraphRtl) {
+    return alignRight() || (paragraphRtl && (textFlags & FLAG_ALIGN_LEFT) == 0);
   }
 
   public int getLineCount () {

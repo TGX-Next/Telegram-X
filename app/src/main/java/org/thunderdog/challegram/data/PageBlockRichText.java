@@ -292,6 +292,7 @@ public class PageBlockRichText extends PageBlock {
   }
 
   private TGMessageRich source;
+  private boolean messageRtl;
   private void invalidateDraftMedia () {
     for (View view : currentViews) {
       if (view instanceof PageBlockView) {
@@ -304,11 +305,14 @@ public class PageBlockRichText extends PageBlock {
   @Override
   protected void bindMessage (TGMessageRich source, boolean rtl) {
     this.source = source;
+    this.messageRtl = rtl;
     if (text != null) {
       text.setClickCallback(source);
-      if (rtl) {
-        text.addTextFlags(Text.FLAG_ALIGN_RIGHT);
-      }
+      text.setTextFlagEnabled(Text.FLAG_ALIGN_RIGHT, rtl);
+    }
+    if (collapseQuote != null) {
+      collapseQuote.setClickCallback(source);
+      collapseQuote.setTextFlagEnabled(Text.FLAG_ALIGN_RIGHT, rtl);
     }
   }
 
@@ -483,14 +487,11 @@ public class PageBlockRichText extends PageBlock {
 
   @Override
   public int getChildAnchorTop (@NonNull String anchor, int viewWidth) {
-    Text text = this.text != null ? this.text.getCurrent() : null;
-    if (text != null) {
-      int lineIndex = text.findAnchorLineIndex(anchor);
-      if (lineIndex > 0) {
-        return getContentTop() + text.getLineHeight() * lineIndex;
-      }
+    if (getMaxWidth() == 0) {
+      getHeight(null, viewWidth);
     }
-    return 0;
+    Text text = this.text != null ? this.text.getCurrent() : null;
+    return text != null ? getContentTop() + text.findAnchorTop(anchor) : 0;
   }
 
   private @Nullable TextWrapper text, subtitle;
@@ -549,12 +550,13 @@ public class PageBlockRichText extends PageBlock {
     if (text != null) {
       final int paddingLeft = getTextPaddingLeft();
       final int paddingRight = getTextPaddingRight();
-      final int textMaxWidth = width - paddingLeft - paddingRight - (quoteLevel * Screen.dp(QUOTE_OFFSET));
+      final int textMaxWidth = Math.max(1,
+        width - paddingLeft - paddingRight - quoteLevel * Screen.dp(QUOTE_OFFSET));
       Text text = this.text.prepare(textMaxWidth);
       if (subtitle != null) {
         subtitle.prepare(textMaxWidth);
       }
-      this.isFullyRtl = text != null && text.isFullyRtl();
+      this.isFullyRtl = source != null ? messageRtl : text != null && text.isFullyRtl();
       return this.text.getHeight() + getContentTop() + getTextPaddingBottom();
     }
     return 0;
@@ -562,7 +564,7 @@ public class PageBlockRichText extends PageBlock {
 
   @Override
   public boolean hasChildAnchor (@NonNull String anchor) {
-    if (text != null) {
+    if (text != null && text != quoteExcerpt) {
       TextEntity[] entities = text.getEntities();
       if (entities != null) {
         for (TextEntity entity : entities) {
@@ -666,22 +668,25 @@ public class PageBlockRichText extends PageBlock {
         }
       }
 
-      int textX = textLeft;
       int textEndX;
-      if (quoteLevel > 0) {
+      if (source != null) {
+        int quoteInset = quoteLevel * Screen.dp(QUOTE_OFFSET);
+        textLeft = messageRtl ? getTextPaddingRight() : getTextPaddingLeft() + quoteInset;
+        textEndX = viewWidth - (messageRtl ? getTextPaddingLeft() + quoteInset :
+          getTextPaddingRight());
+      } else if (quoteLevel > 0) {
         if (isFullyRtl) {
-          textEndX = viewWidth - textX - Screen.dp(QUOTE_OFFSET) * quoteLevel;
+          textEndX = viewWidth - textLeft - Screen.dp(QUOTE_OFFSET) * quoteLevel;
         } else {
-          textX += Screen.dp(QUOTE_OFFSET) * quoteLevel;
-          textEndX = textX + text.getWidth();
+          textEndX = textLeft + Screen.dp(QUOTE_OFFSET) * quoteLevel + text.getWidth();
         }
+        textLeft += Screen.dp(QUOTE_OFFSET) * quoteLevel;
       } else {
-        textEndX = viewWidth - textX;
+        textEndX = viewWidth - textLeft;
       }
-      textLeft += Screen.dp(QUOTE_OFFSET) * quoteLevel;
 
       if (detailsOpened != null) {
-        int iconLeft = textLeft - Screen.dp(18f);
+        int iconLeft = messageRtl ? textEndX + Screen.dp(18f) : textLeft - Screen.dp(18f);
         int iconTop = textTop + text.getLineCenterY();
         DrawAlgorithms.drawCollapse(c, iconLeft, iconTop, Theme.getColor(ColorId.iv_icon), detailsOpened.getFloatValue(), 0f);
         c.drawRect(0, view.getMeasuredHeight() - Screen.separatorSize(), viewWidth, view.getMeasuredHeight(), Paints.fillingPaint(Theme.getColor(ColorId.iv_separator)));
@@ -796,7 +801,7 @@ public class PageBlockRichText extends PageBlock {
 
   public static TextStyleProvider getPreformattedProvider () {
     if (paragraphMonoProvider == null) {
-      paragraphMonoProvider = new TextStyleProvider(Fonts.newRobotoStorage());
+      paragraphMonoProvider = new TextStyleProvider(Fonts.newRobotoStorage().getMonospaceStorage());
       paragraphMonoProvider.setTextSize(TEXT_SIZE_PREFORMATTED);
     }
     return paragraphMonoProvider;

@@ -99,14 +99,15 @@ public class PageBlockTable extends PageBlock implements Destroyable {
 
   @Override
   public void requestIcons (ComplexReceiver receiver) {
-    int iconCount = 0;
+    int mediaOffset = 0;
     for (Cell cell : cellsList) {
-      if (cell.text != null) {
-        cell.text.requestMedia(receiver, iconCount, cell.iconCount);
+      if (cell.text != null && cell.text.hasMedia()) {
+        int mediaCount = cell.text.getMediaCount();
+        cell.text.requestMedia(receiver, mediaOffset, mediaCount);
+        mediaOffset += mediaCount;
       }
-      iconCount += cell.iconCount;
     }
-    receiver.clearReceiversWithHigherKey(iconCount);
+    receiver.clearReceiversWithHigherKey(mediaOffset);
   }
 
   private TGMessageRich source;
@@ -126,7 +127,7 @@ public class PageBlockTable extends PageBlock implements Destroyable {
     final int horizontalMargin = Screen.dp(MARGIN_HORIZONTAL);
     final int topMargin = getContentTop();
     final int bottomMargin = Screen.dp(MARGIN_BOTTOM);
-    final int defaultWidth = (maxContentWidth - horizontalMargin * 2);
+    final int defaultWidth = Math.max(1, maxContentWidth - horizontalMargin * 2);
 
     for (Cell cell : cellsList) {
       cell.prepareToBuild(defaultWidth);
@@ -220,11 +221,14 @@ public class PageBlockTable extends PageBlock implements Destroyable {
 
   @Override
   public int getChildAnchorTop (@NonNull String anchor, int viewWidth) {
+    if (getMaxWidth() == 0) {
+      getHeight(null, viewWidth);
+    }
     Cell cell = findAnchorCell(anchor);
     if (cell == null || cell.text == null) {
       return 0;
     }
-    return cell.textTop() + Math.max(0, cell.text.findAnchorLineIndex(anchor)) * cell.text.getLineHeight();
+    return cell.textTop() + cell.text.findAnchorTop(anchor);
   }
 
   @Override
@@ -338,7 +342,6 @@ public class PageBlockTable extends PageBlock implements Destroyable {
     private final PageBlockTable parent;
     private final @NonNull TdApi.PageBlockTableCell cell;
     private final int cellPositionX, cellPositionY;
-    private final int iconCount;
 
     private int heightForMinimalPossibleWidth;
     private int heightForMaximalPossibleWidth;
@@ -369,7 +372,6 @@ public class PageBlockTable extends PageBlock implements Destroyable {
       this.cellPositionX = cellPositionX;
       this.cellPositionY = cellPositionY;
       this.formattedText = formattedText;
-      this.iconCount = formattedText != null ? formattedText.getIconCount() : 0;
     }
 
     public int width (int metricType) {
@@ -432,6 +434,7 @@ public class PageBlockTable extends PageBlock implements Destroyable {
           .viewProvider(parent.currentViews);
         switch (cell.align.getConstructor()) {
           case TdApi.PageBlockHorizontalAlignmentLeft.CONSTRUCTOR:
+            b.addFlags(Text.FLAG_ALIGN_LEFT);
             break;
           case TdApi.PageBlockHorizontalAlignmentCenter.CONSTRUCTOR:
             b.addFlags(Text.FLAG_ALIGN_CENTER);

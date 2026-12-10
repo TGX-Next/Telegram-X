@@ -383,17 +383,8 @@ public class InstantViewController extends ViewController<InstantViewController.
 
       @Override
       public void getItemOffsets (@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-        outRect.left = 0;
         PageBlock pageBlock = getPageBlock(view);
-        if (pageBlock != null) {
-          PageBlock.ListItemInfo[] info = pageBlock.getListItem();
-          if (info != null) {
-            outRect.left = Screen.dp(18f);
-            for (PageBlock.ListItemInfo itemInfo : info) {
-              outRect.left += Math.max(Screen.dp(16f), itemInfo.list.maxLabelWidth + Screen.dp(4f));
-            }
-          }
-        }
+        outRect.left = pageBlock != null ? pageBlock.getListIndent() : 0;
       }
 
       @Override
@@ -403,22 +394,10 @@ public class InstantViewController extends ViewController<InstantViewController.
 
       @Override
       protected void drawDecorationForView (Canvas c, RecyclerView parent, RecyclerView.State state, @NonNull View view) {
-        float alpha = view.getAlpha();
         PageBlock pageBlock = getPageBlock(view);
         if (pageBlock != null) {
-          PageBlock.ListItemInfo[] info = pageBlock.getListItem();
-          if (info != null) {
-            int top = parent.getLayoutManager().getDecoratedTop(view) + (int) view.getTranslationY() + pageBlock.getBulletTop();
-            int left = view.getLeft() - parent.getLayoutManager().getDecoratedLeft(view);
-            for (int i = info.length - 1; i >= 0; i--) {
-              PageBlock.ListItemInfo itemInfo = info[i];
-              if (itemInfo.firstBlock != null && itemInfo.firstBlock != pageBlock)
-                break;
-              int x = left - itemInfo.label.getWidth();
-              itemInfo.label.draw(c, x, x, 0, top, null, alpha);
-              left -= Math.max(Screen.dp(16f), itemInfo.list.maxLabelWidth + Screen.dp(4f));
-            }
-          }
+          int top = view.getTop() + (int) view.getTranslationY();
+          pageBlock.drawListMarkers(c, view.getLeft(), top, false, null, view.getAlpha());
         }
       }
     });

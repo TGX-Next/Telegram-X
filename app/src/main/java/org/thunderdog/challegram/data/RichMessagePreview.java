@@ -16,7 +16,10 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.core.Lang;
 
+import java.util.ArrayList;
+
 import me.vkryl.core.StringUtils;
+import tgx.td.Td;
 
 // region @MadeByLLM("gpt-6", id = "rich-message-reader")
 final class RichMessagePreview {
@@ -154,22 +157,32 @@ final class RichMessagePreview {
     return "";
   }
 
-  static String quoteExcerpt (TdApi.PageBlock[] blocks) {
-    StringBuilder excerpt = new StringBuilder();
+  static TdApi.RichText quoteExcerpt (TdApi.PageBlock[] blocks) {
+    ArrayList<TdApi.RichText> excerpt = new ArrayList<>(5);
     for (TdApi.PageBlock block : blocks) {
-      String line = first(block);
-      if (line.isBlank()) {
+      TdApi.RichText line;
+      if (block instanceof TdApi.PageBlockParagraph) {
+        line = ((TdApi.PageBlockParagraph) block).text;
+      } else if (block instanceof TdApi.PageBlockSectionHeading) {
+        line = new TdApi.RichTextBold(((TdApi.PageBlockSectionHeading) block).text);
+      } else if (block instanceof TdApi.PageBlockPreformatted) {
+        line = new TdApi.RichTextFixed(((TdApi.PageBlockPreformatted) block).text);
+      } else {
+        break;
+      }
+      if (Td.isEmpty(line)) {
         continue;
       }
-      if (excerpt.length() > 0) {
-        excerpt.append('\n');
+      if (!excerpt.isEmpty()) {
+        excerpt.add(new TdApi.RichTextPlain("\n"));
       }
-      excerpt.append(line);
-      if (excerpt.length() >= 160) {
+      excerpt.add(line);
+      if (excerpt.size() == 5) {
         break;
       }
     }
-    return excerpt.length() == 0 ? Lang.getString(R.string.TextFormatQuote) : excerpt.toString();
+    return excerpt.isEmpty() ? new TdApi.RichTextPlain(Lang.getString(R.string.TextFormatQuote)) :
+      new TdApi.RichTexts(excerpt.toArray(new TdApi.RichText[0]));
   }
 
   private static String caption (TdApi.PageBlockCaption caption, int fallback) {

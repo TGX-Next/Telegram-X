@@ -2851,9 +2851,16 @@ public class TD {
       case TdApi.RichTextMarked.CONSTRUCTOR:
         getText(((TdApi.RichTextMarked) richText).text, b, limit);
         break;
-      case TdApi.RichTextDateTime.CONSTRUCTOR:
-        getText(((TdApi.RichTextDateTime) richText).text, b, limit);
+      case TdApi.RichTextDateTime.CONSTRUCTOR: {
+        TdApi.RichTextDateTime dateTime = (TdApi.RichTextDateTime) richText;
+        String formatted = Lang.richDateTime(dateTime.unixTime, dateTime.formattingType);
+        if (formatted != null) {
+          appendText(b, formatted, limit);
+        } else {
+          getText(dateTime.text, b, limit);
+        }
         break;
+      }
       case TdApi.RichTextMention.CONSTRUCTOR:
         getText(((TdApi.RichTextMention) richText).text, b, limit);
         break;

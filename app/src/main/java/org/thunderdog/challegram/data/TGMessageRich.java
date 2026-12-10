@@ -104,15 +104,15 @@ public class TGMessageRich extends TGMessage implements Text.ClickCallback {
     fetching = false;
     pendingAnchor = null;
     anchorView = null;
-    rows = itemsFor(content.blocks);
+    rows = itemsFor(content.blocks, null);
     bindMedia();
     if (!pending && !content.isFull) {
       rows.add(new ListItem(ListItem.TYPE_BUTTON, R.id.btn_showMore, 0, R.string.RichMessageShowMore));
     }
   }
 
-  private List<ListItem> itemsFor (TdApi.PageBlock[] blocks) {
-    List<PageBlock> parsed = PageBlock.parseMessage(this, blocks, content.isRtl);
+  private List<ListItem> itemsFor (TdApi.PageBlock[] blocks, PageBlock details) {
+    List<PageBlock> parsed = PageBlock.parseMessage(this, blocks, content.isRtl, details);
     List<ListItem> items = new ArrayList<>(parsed.size());
     for (PageBlock block : parsed) {
       items.add(new ListItem(block.getRelatedViewType()).setData(block));
@@ -212,14 +212,7 @@ public class TGMessageRich extends TGMessage implements Text.ClickCallback {
   }
 
   private List<ListItem> detailsChildren (PageBlock parent) {
-    List<ListItem> children = itemsFor(((TdApi.PageBlockDetails) parent.getOriginalBlock()).blocks);
-    for (ListItem child : children) {
-      PageBlock block = (PageBlock) child.getData();
-      if (block.details == null) {
-        block.setDetails(parent);
-      }
-    }
-    return children;
+    return itemsFor(((TdApi.PageBlockDetails) parent.getOriginalBlock()).blocks, parent);
   }
 
   private boolean revealAnchor (List<ListItem> items, String anchor) {
@@ -228,7 +221,7 @@ public class TGMessageRich extends TGMessage implements Text.ClickCallback {
         continue;
       }
       PageBlock block = (PageBlock) items.get(i).getData();
-      if (anchor.equals(block.getAnchor()) || block.hasChildAnchor(anchor)) {
+      if (block.getMessageAnchorTop(anchor, 0) >= 0 || block.hasChildAnchor(anchor)) {
         return true;
       }
       if (block.getOriginalBlock() instanceof TdApi.PageBlockDetails &&
@@ -266,10 +259,12 @@ public class TGMessageRich extends TGMessage implements Text.ClickCallback {
       for (ListItem row : rows) {
         if (row.getData() instanceof PageBlock) {
           PageBlock block = (PageBlock) row.getData();
-          int h = block.getHeight(null, width);
-          if (anchor.equals(block.getAnchor()) || block.hasChildAnchor(anchor)) {
-            int offset = anchor.equals(block.getAnchor()) ? (block.isAnchorOnBottom() ? h : 0) :
-              block.getChildAnchorTop(anchor, width);
+          int blockWidth = width - listIndent(block, width);
+          int h = block.getHeight(null, blockWidth);
+          int blockAnchorTop = block.getMessageAnchorTop(anchor, h);
+          if (blockAnchorTop >= 0 || block.hasChildAnchor(anchor)) {
+            int offset = blockAnchorTop >= 0 ? blockAnchorTop :
+              block.getChildAnchorTop(anchor, blockWidth);
             int top = y + offset;
             int bottom = Math.min(group.getHeight(), top + group.getRootView().getHeight() / 2);
             group.requestRectangleOnScreen(new Rect(0, top, width, Math.max(top + 1, bottom)));
@@ -396,13 +391,18 @@ public class TGMessageRich extends TGMessage implements Text.ClickCallback {
       rowTops[index++] = height;
       PageBlock block = (PageBlock) item.getData();
       height += block == null ? SettingHolder.measureHeightForType(item.getViewType()) :
-        block.getHeight(null, width);
+        block.getHeight(null, width - listIndent(block, width));
     }
     rowTops[index] = height;
   }
 
   public int rowTop (int index) {
     return rowTops[index];
+  }
+
+  // Very deep lists still need room to lay out their body in narrow chat bubbles.
+  public static int listIndent (PageBlock block, int width) {
+    return Math.min(block.getListIndent(), width / 2);
   }
 
   public int rowAt (int y) {

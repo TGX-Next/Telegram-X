@@ -2137,6 +2137,64 @@ public class Lang {
     return systemTime(timeMs, STYLE_SHORT, "h:mm a", "H:mm");
   }
 
+  // region @MadeByLLM("gpt-6.2", id = "rich-message-display")
+  @Nullable
+  public static String richDateTime (int unixTime, @Nullable TdApi.DateTimeFormattingType format) {
+    if (format instanceof TdApi.DateTimeFormattingTypeRelative) {
+      return relativeRichDateTime(unixTime);
+    }
+    if (!(format instanceof TdApi.DateTimeFormattingTypeAbsolute)) {
+      return null;
+    }
+    TdApi.DateTimeFormattingTypeAbsolute absolute = (TdApi.DateTimeFormattingTypeAbsolute) format;
+    String date = absolute.datePrecision instanceof TdApi.DateTimePartPrecisionLong ? "yMMMMd" :
+      absolute.datePrecision instanceof TdApi.DateTimePartPrecisionShort ? "yMd" : "";
+    String time = absolute.timePrecision instanceof TdApi.DateTimePartPrecisionNone ||
+      absolute.timePrecision == null ? "" : UI.needAmPm() ? "hm" : "Hm";
+    if (absolute.timePrecision instanceof TdApi.DateTimePartPrecisionLong) {
+      time += "s";
+    }
+    String skeleton = (absolute.showDayOfWeek ? "EEEE" : "") + date + time;
+    if (skeleton.isEmpty()) {
+      return null;
+    }
+    String pattern = android.text.format.DateFormat.getBestDateTimePattern(
+      dateFormatLocale(), skeleton);
+    return dateFormat(pattern, TimeUnit.SECONDS.toMillis(unixTime));
+  }
+
+  private static String relativeRichDateTime (int unixTime) {
+    long delta = unixTime - TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
+    long seconds = Math.abs(delta);
+    android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit unit;
+    long count;
+    if (seconds < 60) {
+      unit = android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.SECOND;
+      count = seconds;
+    } else if (seconds < 60 * 60) {
+      unit = android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.MINUTE;
+      count = TimeUnit.SECONDS.toMinutes(seconds);
+    } else if (seconds < 24 * 60 * 60) {
+      unit = android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.HOUR;
+      count = TimeUnit.SECONDS.toHours(seconds);
+    } else {
+      long days = TimeUnit.SECONDS.toDays(seconds);
+      if (days < 30) {
+        unit = android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.DAY;
+        count = days;
+      } else if (days < 365) {
+        unit = android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.MONTH;
+        count = days / 30;
+      } else {
+        unit = android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.YEAR;
+        count = days / 365;
+      }
+    }
+    return android.icu.text.RelativeDateTimeFormatter.getInstance(dateFormatLocale())
+      .formatNumeric(delta < 0 ? -count : count, unit);
+  }
+  // endregion
+
   public static String hour (long unixTime, TimeUnit unit) {
     long timeMs = unit.toMillis(unixTime);
     return dateFormat(UI.needAmPm() ? "hh a" : "HH", timeMs);

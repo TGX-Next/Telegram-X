@@ -32,6 +32,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.thunderdog.challegram.data.PageBlock;
 import org.thunderdog.challegram.data.TGMessageRich;
 import org.thunderdog.challegram.ui.ListItem;
 import org.thunderdog.challegram.ui.SettingsAdapter;
@@ -157,6 +158,23 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
       };
       richView.setLayoutParams(new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
       richView.setLayoutManager(new RichLayoutManager());
+      richView.addItemDecoration(new RecyclerView.ItemDecoration() {
+        @Override
+        public void onDraw (@NonNull Canvas canvas, @NonNull RecyclerView parent,
+                            @NonNull RecyclerView.State state) {
+          TGMessage message = getMessage();
+          boolean rtl = parent.getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+          for (int index = 0; index < parent.getChildCount(); index++) {
+            View child = parent.getChildAt(index);
+            PageBlock block = getRichBlock(child);
+            if (block != null) {
+              int edge = rtl ? child.getRight() : child.getLeft();
+              block.drawListMarkers(canvas, edge, child.getTop(), rtl,
+                message.getTextColorSet(), child.getAlpha());
+            }
+          }
+        }
+      });
       richView.setNestedScrollingEnabled(false);
       richView.setItemAnimator(null);
       richView.setOverScrollMode(OVER_SCROLL_NEVER);
@@ -174,6 +192,13 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
       richRows = rich.rows();
       richAdapter.setItems(richRows, false);
     }
+  }
+
+  @Nullable
+  private static PageBlock getRichBlock (View child) {
+    Object tag = child.getTag();
+    Object data = tag instanceof ListItem ? ((ListItem) tag).getData() : null;
+    return data instanceof PageBlock ? (PageBlock) data : null;
   }
 
   // The outer conversation scrolls the entire bubble. Only attach article rows near its viewport.
@@ -229,9 +254,13 @@ public class MessageViewGroup extends ViewGroup implements Destroyable, AttachDe
         View child = recycler.getViewForPosition(i);
         addView(child);
         int top = rich.rowTop(i), bottom = rich.rowTop(i + 1);
-        child.measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+        PageBlock block = getRichBlock(child);
+        int indent = block != null ? TGMessageRich.listIndent(block, getWidth()) : 0;
+        int left = rich.isRtlContent() ? 0 : indent;
+        int right = rich.isRtlContent() ? getWidth() - indent : getWidth();
+        child.measure(MeasureSpec.makeMeasureSpec(right - left, MeasureSpec.EXACTLY),
           MeasureSpec.makeMeasureSpec(bottom - top, MeasureSpec.EXACTLY));
-        layoutDecorated(child, 0, top, getWidth(), bottom);
+        layoutDecorated(child, left, top, right, bottom);
       }
     }
   }

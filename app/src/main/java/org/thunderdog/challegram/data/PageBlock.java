@@ -15,6 +15,7 @@
 package org.thunderdog.challegram.data;
 
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
@@ -41,12 +42,16 @@ import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.ui.ListItem;
 import org.thunderdog.challegram.util.DrawableProvider;
 import org.thunderdog.challegram.util.text.Text;
+import org.thunderdog.challegram.util.text.TextColorSet;
 import org.thunderdog.challegram.util.text.TextColorSets;
 import org.thunderdog.challegram.util.text.TextStyleProvider;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import me.vkryl.core.ColorUtils;
 import me.vkryl.android.util.MultipleViewProvider;
 import me.vkryl.android.util.ViewProvider;
 import me.vkryl.android.widget.FrameLayoutFix;
@@ -79,6 +84,7 @@ public abstract class PageBlock {
 
   private String anchor;
   private boolean anchorIsBottom;
+  private Map<String, Boolean> messageAnchors;
 
   public final void setAnchor (String anchor, boolean isBottom) {
     this.anchor = anchor;
@@ -103,6 +109,21 @@ public abstract class PageBlock {
 
   public boolean isAnchorOnBottom () {
     return anchorIsBottom;
+  }
+
+  private void addMessageAnchors (List<String> anchors, boolean bottom) {
+    if (messageAnchors == null) {
+      messageAnchors = new HashMap<>();
+    }
+    for (String name : anchors) {
+      messageAnchors.putIfAbsent(name, bottom);
+    }
+    anchors.clear();
+  }
+
+  int getMessageAnchorTop (String name, int height) {
+    Boolean bottom = messageAnchors != null ? messageAnchors.get(name) : null;
+    return bottom != null ? (bottom ? height : 0) : -1;
   }
 
   protected boolean isPost;
@@ -155,9 +176,34 @@ public abstract class PageBlock {
     return listItemInfo == null && details == null && !isPost;
   }
 
-  public ListItemInfo[] getListItem () {
-    return listItemInfo;
+  // region @MadeByLLM("gpt-6.2", id = "rich-message-display")
+  public int getListIndent () {
+    if (listItemInfo == null) {
+      return 0;
+    }
+    int indent = Screen.dp(18f);
+    for (ListItemInfo item : listItemInfo) {
+      indent += item.list.getIndent();
+    }
+    return indent;
   }
+
+  public void drawListMarkers (Canvas canvas, int edge, int top, boolean rtl,
+                               @Nullable TextColorSet colors, float alpha) {
+    if (listItemInfo == null) {
+      return;
+    }
+    int y = top + getBulletTop();
+    for (int index = listItemInfo.length - 1; index >= 0; index--) {
+      ListItemInfo item = listItemInfo[index];
+      if (item.firstBlock == this) {
+        int x = rtl ? edge : edge - item.getMarkerWidth();
+        item.draw(canvas, x, y, colors, alpha);
+      }
+      edge += rtl ? item.list.getIndent() : -item.list.getIndent();
+    }
+  }
+  // endregion
 
   public void mergeWith (PageBlock topBlock) {
     mergeTop = true;
@@ -321,24 +367,46 @@ public abstract class PageBlock {
   protected abstract <T extends View & DrawableProvider> void drawInternal (T view, Canvas c, Receiver preview, Receiver receiver, @Nullable ComplexReceiver iconReceiver);
 
   public static class ListInfo {
-    public final TdApi.PageBlockList list;
-    public float maxLabelWidth;
+    private int maxLabelWidth;
 
-    public ListInfo (TdApi.PageBlockList list) {
-      this.list = list;
+    private int getIndent () {
+      return Math.max(Screen.dp(16f), maxLabelWidth + Screen.dp(4f));
     }
   }
 
   public static class ListItemInfo {
     public final ListInfo list;
-    public final int itemIndex;
+    private final TdApi.PageBlockListItem item;
     public final Text label;
     public PageBlock firstBlock;
 
-    public ListItemInfo (ListInfo list, int itemIndex, String label, TextStyleProvider provider) {
+    public ListItemInfo (ListInfo list, TdApi.PageBlockListItem item, TextStyleProvider provider) {
       this.list = list;
-      this.itemIndex = itemIndex;
-      this.label = new Text.Builder(label, Screen.dp(100f), provider, TextColorSets.InstantView.NORMAL).build();
+      this.item = item;
+      String label = item.label.isEmpty() ? "•" : item.label;
+      this.label = new Text.Builder(label, Screen.dp(100f), provider,
+        TextColorSets.InstantView.NORMAL).build();
+      list.maxLabelWidth = Math.max(list.maxLabelWidth, getMarkerWidth());
+    }
+
+    private int getMarkerWidth () {
+      return item.hasCheckbox ? Screen.dp(14f) : label.getWidth();
+    }
+
+    private void draw (Canvas canvas, int x, int top, @Nullable TextColorSet colors, float alpha) {
+      if (!item.hasCheckbox) {
+        label.draw(canvas, x, top, colors, alpha);
+        return;
+      }
+      int size = getMarkerWidth();
+      float y = top + (label.getLineHeight() - size) / 2f;
+      int color = (colors != null ? colors : TextColorSets.InstantView.NORMAL).defaultTextColor();
+      Paint paint = Paints.strokeSmallPaint(ColorUtils.alphaColor(alpha, color));
+      canvas.drawRoundRect(x, y, x + size, y + size, Screen.dp(3f), Screen.dp(3f), paint);
+      if (item.isChecked) {
+        canvas.drawLine(x + size * .23f, y + size * .5f, x + size * .43f, y + size * .7f, paint);
+        canvas.drawLine(x + size * .43f, y + size * .7f, x + size * .78f, y + size * .32f, paint);
+      }
     }
   }
 
@@ -349,30 +417,39 @@ public abstract class PageBlock {
 
     private PageBlock lastBlock;
     private String nextAnchor;
+    private ArrayList<String> nextMessageAnchors;
     private boolean isCover;
     private boolean isPost;
     private boolean isClosed;
     private PageBlock coverBlock;
     private final int viewCount;
+    private final boolean chatContent;
 
     private ListItemInfo[] openedList;
     private PageBlock detailsBlock;
+    private int inheritedQuoteLevel;
     private final List<TdApi.PageBlockBlockQuote> openQuotes = new ArrayList<>();
 
     public ParseContext (String url, TdApi.WebPageInstantView instantView, TGPlayerController.PlayListBuilder playListBuilder) {
-      this(url, instantView.isRtl, instantView.viewCount, playListBuilder);
+      this(url, instantView.isRtl, instantView.viewCount, playListBuilder, false);
     }
 
-    private ParseContext (String url, boolean isRtl, int viewCount,
-                          TGPlayerController.PlayListBuilder playListBuilder) {
+    private ParseContext (
+      String url,
+      boolean isRtl,
+      int viewCount,
+      TGPlayerController.PlayListBuilder playListBuilder,
+      boolean chatContent
+    ) {
       this.url = url;
       this.isRtl = isRtl;
       this.viewCount = viewCount;
       this.playListBuilder = playListBuilder;
+      this.chatContent = chatContent;
     }
 
     private int quoteLevel () {
-      return openQuotes.size();
+      return openQuotes.size() + inheritedQuoteLevel;
     }
 
     private void processCaption (ViewController<?> parent, @NonNull TdApi.PageBlock mediaBlock, @Nullable TdApi.PageBlockCaption caption, @Nullable TdlibUi.UrlOpenParameters openParameters, List<PageBlock> out) {
@@ -414,6 +491,10 @@ public abstract class PageBlock {
     }
 
     private void process (PageBlock block, List<PageBlock> out) {
+      if (chatContent) {
+        processImpl(block, out);
+        return;
+      }
       TdApi.PageBlock pageBlock = block.block;
       if (pageBlock != null) {
         setClosed(!isPost && openedList == null && detailsBlock == null && (pageBlock.getConstructor() == TdApi.PageBlockFooter.CONSTRUCTOR), block.context, out, pageBlock.getConstructor() != TdApi.PageBlockChatLink.CONSTRUCTOR);
@@ -425,6 +506,9 @@ public abstract class PageBlock {
     }
 
     private void processImpl (PageBlock block, List<PageBlock> out) {
+      if (nextMessageAnchors != null && !nextMessageAnchors.isEmpty()) {
+        block.addMessageAnchors(nextMessageAnchors, false);
+      }
       if (nextAnchor != null) {
         block.setAnchor(nextAnchor, false);
         nextAnchor = null;
@@ -441,8 +525,10 @@ public abstract class PageBlock {
       }
 
       if (openedList != null && !(block instanceof PageBlockSimple)) {
-        if (openedList[openedList.length - 1].firstBlock == null) {
-          openedList[openedList.length - 1].firstBlock = block;
+        for (ListItemInfo item : openedList) {
+          if (item.firstBlock == null) {
+            item.firstBlock = block;
+          }
         }
         block.setListItem(openedList);
       }
@@ -454,6 +540,13 @@ public abstract class PageBlock {
     }
 
     private void setAnchor (String anchor) {
+      if (chatContent) {
+        if (nextMessageAnchors == null) {
+          nextMessageAnchors = new ArrayList<>(1);
+        }
+        nextMessageAnchors.add(anchor);
+        return;
+      }
       if (lastBlock != null) {
         lastBlock.setAnchor(anchor, true);
       }
@@ -486,12 +579,26 @@ public abstract class PageBlock {
     return out;
   }
 
-  static List<PageBlock> parseMessage (TGMessageRich source, TdApi.PageBlock[] blocks, boolean rtl) {
-    ParseContext context = new ParseContext(null, rtl, 0, null);
+  static List<PageBlock> parseMessage (
+    TGMessageRich source,
+    TdApi.PageBlock[] blocks,
+    boolean rtl,
+    @Nullable PageBlock details
+  ) {
+    ParseContext context = new ParseContext(null, rtl, 0, null, true);
+    context.detailsBlock = details;
+    if (details != null) {
+      context.openedList = details.listItemInfo;
+      context.inheritedQuoteLevel = details.quoteLevel;
+    }
     List<PageBlock> result = new ArrayList<>(blocks.length);
     TdlibUi.UrlOpenParameters parameters = source.openParameters();
     for (TdApi.PageBlock block : blocks) {
       parse(source.controller(), result, context, block, parameters);
+    }
+    if (context.lastBlock != null && context.nextMessageAnchors != null &&
+        !context.nextMessageAnchors.isEmpty()) {
+      context.lastBlock.addMessageAnchors(context.nextMessageAnchors, true);
     }
     for (PageBlock block : result) {
       block.bindMessage(source, rtl);
@@ -547,7 +654,7 @@ public abstract class PageBlock {
       case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR: {
         TdApi.PageBlockExpandableBlockQuote quote = (TdApi.PageBlockExpandableBlockQuote) block;
         TdApi.PageBlockDetails details = new TdApi.PageBlockDetails(
-          new TdApi.RichTextPlain(RichMessagePreview.quoteExcerpt(quote.blocks)),
+          RichMessagePreview.quoteExcerpt(quote.blocks),
           new TdApi.PageBlock[] {new TdApi.PageBlockBlockQuote(quote.blocks, quote.credit)}, false);
         PageBlockRichText row = new PageBlockRichText(parent, details, context.quoteLevel(),
           openParameters);
@@ -668,11 +775,10 @@ public abstract class PageBlock {
       // List of texts
       case TdApi.PageBlockList.CONSTRUCTOR: {
         TdApi.PageBlockList listRaw = (TdApi.PageBlockList) block;
-        int itemIndex = 0;
-        ListInfo listInfo = new ListInfo(listRaw);
+        ListInfo listInfo = new ListInfo();
         for (TdApi.PageBlockListItem item : listRaw.items) {
-          ListItemInfo itemInfo = new ListItemInfo(listInfo, itemIndex, item.hasCheckbox ? (item.isChecked ? "☑" : "☐") : item.label, PageBlockRichText.getListTextProvider());
-          listInfo.maxLabelWidth = Math.max(listInfo.maxLabelWidth, itemInfo.label.getWidth());
+          ListItemInfo itemInfo = new ListItemInfo(listInfo, item,
+            PageBlockRichText.getListTextProvider());
           ListItemInfo[] lastListItemInfo = context.openedList;
           if (lastListItemInfo == null) {
             context.openedList = new ListItemInfo[] {itemInfo};
@@ -689,7 +795,6 @@ public abstract class PageBlock {
             context.process(new PageBlockRichText(parent, listRaw, context.quoteLevel(), openParameters), out);
           }
           context.openedList = lastListItemInfo;
-          itemIndex++;
         }
         break;
       }
