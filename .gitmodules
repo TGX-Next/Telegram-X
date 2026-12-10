@@ -133,3 +133,6 @@
 	url = https://github.com/boostorg/regex
 	shallow = true
 	branch = master
+[submodule "tmath"]
+	path = app/jni/third_party/tmath
+	url = https://github.com/desktop-app/tmath.git

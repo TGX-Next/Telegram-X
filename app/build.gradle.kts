@@ -337,6 +337,33 @@ val buildTlottieTask = tasks.register("buildTlottie") {
   dependsOn(buildTlottieTasks.values)
 }
 
+// region @MadeByLLM("gpt-6", id = "tmath-renderer")
+val tmathOutput = layout.buildDirectory.dir("generated/tgx/tmath")
+val buildTmathTask = tasks.register<BuildTmathTask>("buildTmath") {
+  group = "Setup"
+  description = "Builds the ARM64 TMath library and packages its TeX fonts"
+  val variant = Sdk.VARIANTS.values.single()
+  sdkFlavor.set(variant.flavor)
+  abi.set(globalAbiFilters.single())
+  sdkDir.set(File(config.sdkDir))
+  msys2Dir.set(msys2Directory(config.msys2Dir))
+  ndkVersion.set(android.ndkVersion)
+  hostTag.set(findHostTag())
+  rustDir.set(File(config.rustDir))
+  rustVersion.set(config.build.rustVersion)
+  branchProtection.set(variant.usesBranchProtection && !hostTag.get().startsWith("windows"))
+  inputDir.set(layout.projectDirectory.dir("jni/third_party/tmath"))
+  inputSources.from(inputDir.asFileTree.matching {
+    include("Cargo.*", "engine/**", "ffi/**", "compare/**", "include/**")
+    include("LICENSE", "NOTICE", "replay/fonts/**")
+  })
+  buildDir.set(layout.buildDirectory.dir("generated/tgx/tmath-build"))
+  outputDir.set(tmathOutput.map { it.dir("lib") })
+  assetsDir.set(tmathOutput.map { it.dir("assets") })
+  dependsOn(validateGitSetupTask)
+}
+// endregion
+
 val buildFfmpegTasks = Sdk.VARIANTS.values.flatMap { sdkVariant ->
   globalAbiFilters.map { abiFilter ->
     val key = Pair(sdkVariant.flavor, abiFilter)
@@ -641,6 +668,7 @@ android {
         )
         externalNativeBuild.cmake {
           targets += "tgxjni"
+          targets += "tmathjni"
           targets += "tgcallsjni"
           arguments(
             "-DANDROID_PLATFORM=android-${selectedMinSdk}",
@@ -675,6 +703,7 @@ android {
             "TLOTTIE_DIR" to layout.buildDirectory.dir(
               "generated/tgx/tlottie/${variant.flavor}"
             ),
+            "TMATH_DIR" to tmathOutput,
             "PRISMA_GRAMMARS_DIR" to layout.buildDirectory.dir(
               "generated/tgx/prisma"
             )
@@ -770,6 +799,7 @@ android {
       nativeBuildTasks.addAll(arrayOf(
         patchJetpackMediaTasks[sdkVariant.jetpackMediaFlavor]!!,
         patchOpusTask,
+        buildTmathTask,
         deflatePrismaGrammarsTask
       ))
 
@@ -834,6 +864,9 @@ android {
       }
       variant.sources.assets?.addGeneratedSourceDirectory(
         generateOpusDnnWeightsTask, GenerateOpusDnnWeightsTask::outputDir
+      )
+      variant.sources.assets?.addGeneratedSourceDirectory(
+        buildTmathTask, BuildTmathTask::assetsDir
       )
 
     }
@@ -1051,7 +1084,6 @@ dependencies {
   }
   // ReLinker: https://github.com/KeepSafe/ReLinker/blob/master/CHANGELOG.md
   // Konfetti: https://github.com/DanielMartinus/Konfetti/blob/main/README.md
-  implementation(libs.jlatexmath)
   implementation(libs.konfetti)
   // Transcoder: https://github.com/natario1/Transcoder/blob/master/docs/_about/changelog.md
   // https://github.com/mikereedell/sunrisesunsetlib-java

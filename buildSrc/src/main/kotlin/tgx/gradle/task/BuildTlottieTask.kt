@@ -12,7 +12,7 @@ import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
-import tgx.gradle.TlottieCargo
+import tgx.gradle.AndroidCargo
 import tgx.gradle.createEmptyDir
 import tgx.gradle.loadProperties
 import tgx.gradle.requireDir
@@ -25,7 +25,7 @@ private const val TAG = "tlottie"
 /**
  * Builds tlottie, which draws Lottie animations, as a static library for one ABI by Cargo of the
  * pinned version of Rust. Paths are remapped and builds aren't incremental, so that the archive
- * doesn't depend on the machine, with branch protection except for its host, see TlottieCargo
+ * doesn't depend on the machine, with branch protection except for its host, see AndroidCargo
  */
 @CacheableTask
 abstract class BuildTlottieTask : BuildNativeLibraryTask() {
@@ -52,7 +52,7 @@ abstract class BuildTlottieTask : BuildNativeLibraryTask() {
   @TaskAction
   fun buildTlottie() {
     val input = requireDir(inputDir.get().asFile)
-    val cargo = TlottieCargo(
+    val cargo = AndroidCargo(
       rustDir.get().asFile,
       rustVersion.get(),
       abi.get(),
@@ -64,31 +64,36 @@ abstract class BuildTlottieTask : BuildNativeLibraryTask() {
     val build = buildDir.get().asFile.apply { mkdirs() }
     val logFile = build.resolve("build.log")
 
-    val rustFlags = cargo.rustFlags(input)
+    val rustFlags = cargo.rustFlags(input, TAG)
     val usedProfile = profile.orNull?.asFile?.takeIf { isMadeForBuild(it, input, cargo) }
     if (usedProfile != null) {
       rustFlags += "-Cprofile-use=${usedProfile.absolutePath}"
       // LLVM is silent about functions without a record by default
       rustFlags += "-Cllvm-args=-pgo-warn-missing-function"
     }
+    val command = cargo.command(
+      "--profile", "release-nostd",
+      "--no-default-features", "--features", "cpu,no-std,c-api",
+      "--crate-type", "staticlib"
+    ) + if (cargo.buildsStd) arrayOf("-Zbuild-std=core,alloc") else emptyArray()
     runCommands(
       TAG,
       cargo.environment(build, rustFlags),
       input,
       logFile,
-      mapOf("cargo" to cargo.command()),
-      TlottieCargo::inherits
+      mapOf("cargo" to command),
+      AndroidCargo::inherits
     )
     if (usedProfile != null) {
       checkRecords(usedProfile, logFile)
     }
     fs.copy {
-      from(requireFile(cargo.library(build)))
+      from(requireFile(build.resolve("${cargo.target}/release-nostd/libtlottie.a")))
       into(output.resolve("lib"))
     }
   }
 
-  private fun isMadeForBuild(profile: File, input: File, cargo: TlottieCargo): Boolean {
+  private fun isMadeForBuild(profile: File, input: File, cargo: AndroidCargo): Boolean {
     // A profile made for other code leaves changed functions without its optimizations, and in a
     // release it means that it wasn't made again after an update, so the build warns
     val name = profile.nameWithoutExtension

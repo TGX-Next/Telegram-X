@@ -5,17 +5,16 @@ import java.io.File
 
 /**
  * Cargo of the version of Rust of version.properties from rust.dir of local.properties, with the
- * options of builds of tlottie for one ABI, which its profiles of drawing are made with too. Cargo
- * gets only the variables that are set here: nothing comes from variables of Rust and Cargo of the
- * environment, see [inherits]
+ * options of native library builds for one ABI. Cargo gets only the Rust and Cargo variables
+ * set here, see [inherits].
  */
-class TlottieCargo(
+class AndroidCargo(
   rustDir: File,
   rustVersion: String,
   abi: String,
   branchProtection: Boolean
 ) {
-  private val target = when (abi) {
+  val target = when (abi) {
     "arm64-v8a" -> "aarch64-linux-android"
     else -> fatal("Unsupported abi: $abi")
   }
@@ -56,12 +55,12 @@ class TlottieCargo(
     "/rustc/${commit.removePrefix(prefix)}"
   }
 
-  fun rustFlags(source: File): MutableList<String> {
+  fun rustFlags(source: File, library: String): MutableList<String> {
     // Paths are remapped and debug info is left out, so that the archive depends neither on the
     // machine nor on rust-src, except for names of functions of builds of std, which depend on the
     // host
     val flags = mutableListOf(
-      "--remap-path-prefix=${source.absolutePath}=tlottie",
+      "--remap-path-prefix=${source.absolutePath}=$library",
       "--remap-path-prefix=${cargoHome.absolutePath}=cargo",
       "--remap-path-prefix=${stdSources.absolutePath}=$stdPath",
       "-Cdebuginfo=0"
@@ -84,21 +83,14 @@ class TlottieCargo(
     }
   }
 
-  fun command(): Array<String> = arrayOf(
+  fun command(vararg options: String): Array<String> = arrayOf(
     toolchain.resolve("bin/cargo").absolutePath, "rustc",
-    "--locked",
-    "--profile", "release-nostd",
-    "--no-default-features",
-    "--features", "cpu,no-std,c-api",
-    "--crate-type", "staticlib",
-    "--target", target
-  ) + if (buildsStd) arrayOf("-Zbuild-std=core,alloc") else emptyArray()
-
-  fun library(targetDir: File): File = targetDir.resolve("$target/release-nostd/libtlottie.a")
+    "--locked", "--target", target, *options
+  )
 
   companion object {
     fun inherits(name: String): Boolean {
-      // Variables of the environment that builds of tlottie don't take, e.g. CARGO_HOME,
+      // Variables of the environment that native builds don't take, e.g. CARGO_HOME,
       // RUSTUP_TOOLCHAIN and RUSTFLAGS
       return !name.startsWith("CARGO") && !name.startsWith("RUST")
     }

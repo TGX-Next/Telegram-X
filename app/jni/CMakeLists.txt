@@ -145,6 +145,20 @@ if(NOT EXISTS "${TLOTTIE_LIB_PATH}")
     "Missing dependency: tlottie. Run :app:buildTlottie or Refresh Linked C++ Projects")
 endif()
 
+# TMath
+add_library(tmath STATIC IMPORTED)
+set_target_properties(tmath PROPERTIES IMPORTED_LOCATION "${TMATH_DIR}/lib/libtmath_c.a")
+target_include_directories(tmath INTERFACE "${THIRDPARTY_DIR}/tmath/include")
+
+# TMath uses Rust's std and unwinder. Keep them separate from tlottie's no-std runtime.
+add_library(tmathjni SHARED math.cpp)
+target_compile_options(tmathjni PRIVATE -Wall -Werror)
+target_link_libraries(tmathjni PRIVATE tmath dl log m)
+target_link_options(tmathjni PRIVATE
+  "-Wl,--exclude-libs,ALL"
+  "-Wl,-z,max-page-size=16384"
+)
+
 # lz4
 include("${PROJECT_SOURCE_DIR}/BuildLz4.cmake")
 
