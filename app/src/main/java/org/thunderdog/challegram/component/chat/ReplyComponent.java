@@ -53,6 +53,7 @@ import org.thunderdog.challegram.tool.Drawables;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextColorSet;
 import org.thunderdog.challegram.util.text.TextColorSets;
@@ -515,7 +516,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
   public void set (@Nullable CharSequence forcedTitle, @NonNull TdApi.Message msg) {
     this.accentColor = tdlib.senderAccentColor(msg.senderId);
     setTitleImpl(getTitle(forcedTitle, msg));
-    setMessage(msg, false, false);
+    setMessage(msg, chatRestriction(msg), false, false);
   }
 
   public boolean onTouchEvent (View view, MotionEvent e) {
@@ -593,7 +594,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
         } else if (message.chatId == replyToMessage.chatId) {
           TdApi.Message foundMessage = parent.manager().getAdapter().tryFindMessage(replyToMessage.chatId, replyToMessage.messageId);
           if (foundMessage != null) {
-            setMessage(foundMessage, false, true);
+            setMessage(foundMessage, chatRestriction(foundMessage), false, true);
             return;
           }
         }
@@ -632,8 +633,12 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     }
   }
 
-  private void parseContent (final TdApi.Message msg, final boolean forceRequestImage) {
-    Background.instance().post(() -> setMessage(msg, forceRequestImage, false));
+  private void parseContent (
+    final TdApi.Message msg,
+    @Nullable final TdApi.RestrictionInfo chatRestriction,
+    final boolean forceRequestImage
+  ) {
+    Background.instance().post(() -> setMessage(msg, chatRestriction, forceRequestImage, false));
   }
 
   private void parseContent (final TdApi.Story story, final boolean forceRequestImage) {
@@ -659,7 +664,8 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     });
   }
 
-  private TdApi.Message currentMessage;
+  private volatile TdApi.Message currentMessage;
+  private @Nullable TdApi.RestrictionInfo currentChatRestriction;
   private TdApi.Error currentError;
 
   public boolean hasValidMessage () {
@@ -681,7 +687,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     final TdApi.Message currentMessage = this.currentMessage;
     if (currentMessage != null && currentMessage.id == messageId) {
       currentMessage.content = content;
-      parseContent(currentMessage, true);
+      parseContent(currentMessage, currentChatRestriction, true);
       return true;
     }
     return false;
@@ -693,7 +699,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     final TdApi.Message currentMessage = this.currentMessage;
     if (currentMessage != null && currentMessage.id == messageId) {
       translatedText = translation;
-      parseContent(currentMessage, true);
+      parseContent(currentMessage, currentChatRestriction, true);
       return true;
     }
     return false;
@@ -1018,10 +1024,32 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     return new MediaPreview(miniPreview, preview, contour, isPrivate || hasSpoiler, previewCircle);
   }
 
-  private void setMessage (TdApi.Message msg, boolean forceRequestImage, boolean forceLocal) {
+  // Looked up as ContentPreview does: only when content is restricted and the message itself isn't
+  private @Nullable TdApi.RestrictionInfo chatRestriction (TdApi.Message msg) {
+    if (!Settings.instance().needRestrictContent() || msg.chatId == 0 ||
+      !StringUtils.isEmpty(Lang.getRestrictionText(msg.restrictionInfo))) {
+      return null;
+    }
+    return tdlib.chatRestriction(msg.chatId);
+  }
+
+  private void setMessage (
+    TdApi.Message msg,
+    @Nullable TdApi.RestrictionInfo chatRestriction,
+    boolean forceRequestImage,
+    boolean forceLocal
+  ) {
+    currentChatRestriction = chatRestriction;
     currentMessage = msg;
     MediaPreview mediaPreview = newMediaPreview(msg.chatId, msg.content);
-    ContentPreview contentPreview = ContentPreview.getChatListPreview(tdlib, msg.chatId, msg, true);
+    ContentPreview contentPreview;
+    String restrictionText = Lang.getRestrictionText(chatRestriction);
+    if (!StringUtils.isEmpty(restrictionText)) {
+      contentPreview = new ContentPreview(ContentPreview.EMOJI_ERROR, 0, restrictionText, false);
+    } else {
+      // The chat's restriction is handled above
+      contentPreview = ContentPreview.getChatListPreview(tdlib, msg.chatId, msg, false);
+    }
     if (TD.hasQuote(quote)) {
       contentPreview = new ContentPreview(contentPreview, TD.quotePreview(quote.text, quote.richTexts));
     } else if (!StringUtils.isEmpty(pollOptionId) && msg.content.getConstructor() == TdApi.MessagePoll.CONSTRUCTOR) {
@@ -1124,7 +1152,9 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       return;
     switch (object.getConstructor()) {
       case TdApi.Message.CONSTRUCTOR: {
-        parseContent((TdApi.Message) object, false);
+        TdApi.Message message = (TdApi.Message) object;
+        // Taken here, as TDLib sends the chat before this answer and may restart before the parse
+        parseContent(message, chatRestriction(message), false);
         break;
       }
       case TdApi.Story.CONSTRUCTOR: {

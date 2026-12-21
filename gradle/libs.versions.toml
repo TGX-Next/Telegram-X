@@ -2,10 +2,10 @@
 android-gradle-plugin = "9.5.3"
 
 kotlin = "2.5.0"
-ksp = "2.3.15"
+ksp = "2.3.16"
 desugaring = "2.1.5"
 
-jgit = "7.8.1.202611041320-r"
+jgit = "8.0.0.202612020050-r"
 
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
@@ -15,7 +15,7 @@ androidx-biometric = "1.4.0"
 androidx-collection = "1.7.0"
 androidx-interpolator = "1.0.0"
 
-google-zxing = "3.5.4"
+google-zxing = "3.6.0"
 
 google-services-plugin = "4.6.0"
 
@@ -29,7 +29,7 @@ subsampling-scale-image-view = "3.10.0"
 mp4parser-isoparser = "1.0.6" # Do not upgrade.
 
 annotations-checkerframework = "4.5.0"
-annotations-errorprone = "2.53.0"
+annotations-errorprone = "2.54.0"
 annotations-j2objc = "3.1"
 annotations-jsr305 = "3.0.2"
 annotations-kotlin = "2.5.0"
@@ -47,8 +47,8 @@ google-truth = "1.4.5"
 
 okhttp-latest = "5.5.1"
 
-androidx-core-latest = "1.19.1"
-androidx-activity-latest = "1.13.0"
+androidx-core-latest = "1.20.0"
+androidx-activity-latest = "1.13.1"
 androidx-work-latest = "2.12.0"
 androidx-room-latest = "2.8.5"
 androidx-gridlayout-latest = "1.1.0"
@@ -59,16 +59,16 @@ androidx-browser-latest = "1.10.0"
 androidx-webkit-latest = "1.18.0"
 androidx-exifinterface-latest = "1.4.2"
 androidx-camera-latest = "1.7.0"
-androidx-media-latest = "1.11.1"
+androidx-media-latest = "1.11.2"
 androidx-tracing-latest = "2.0.5"
 androidx-palette-latest = "1.1.0"
 androidx-credentials-latest = "1.6.0"
 
-firebase-messaging-latest = "26.0.2"
+firebase-messaging-latest = "26.0.3"
 
 google-recaptcha-latest = "18.9.4"
 
-google-play-integrity-latest = "1.6.0"
+google-play-integrity-latest = "1.7.0"
 google-play-services-base-latest = "18.11.1"
 google-play-services-basement-latest = "18.12.1"
 google-play-services-maps-latest = "20.1.0"

@@ -29,6 +29,7 @@ public abstract class GenerationInfo {
   // endregion
   static final String TYPE_VIDEO = "video";
   static final String TYPE_AVATAR = "avatar";
+  static final String TYPE_GIF = "gif";
   public static final String TYPE_LOTTIE_STICKER_PREVIEW = "asthumb";
   public static final String TYPE_VIDEO_STICKER_PREVIEW = "vsthumb";
 

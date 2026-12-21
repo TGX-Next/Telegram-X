@@ -5,11 +5,15 @@ package tgx.flavor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.ScriptHandler
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import tgx.webproxy.CarrierBridge
@@ -49,9 +53,27 @@ fun setWebProxyProfile(webView: WebView, name: String): Boolean {
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
     return false
   }
-  ProfileStore.getInstance().getOrCreateProfile(name)
+  // Cookies of the profile only, by responses and scripts alike; the default profile keeps them
+  val cookies = ProfileStore.getInstance().getOrCreateProfile(name).cookieManager
+  cookies.setAcceptCookie(false)
   WebViewCompat.setProfile(webView, name)
+  cookies.setAcceptThirdPartyCookies(webView, false)
   return true
+}
+
+fun hideWebProxyMarkers(settings: WebSettings) {
+  if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+    val metadata = WebSettingsCompat.getUserAgentMetadata(settings)
+    val brands = metadata.brandVersionList.map {
+      UserAgentMetadata.BrandVersion.Builder(it).setFullVersion(it.majorVersion + ".0.0.0").build()
+    }
+    val generic = UserAgentMetadata.Builder(metadata)
+      .setBrandVersionList(brands)
+      .setPlatformVersion("10.0.0")
+      .setModel("")
+    metadata.fullVersion?.let { generic.setFullVersion(it.substringBefore('.') + ".0.0.0") }
+    WebSettingsCompat.setUserAgentMetadata(settings, generic.build())
+  }
 }
 
 fun webProxyProfileNames(prefix: String): List<String> {
@@ -77,14 +99,19 @@ fun deleteWebProxyProfile(name: String) {
   }
 }
 
-fun clearWebProxyProfile(name: String, done: () -> Unit) {
+fun clearWebProxyProfile(name: String, done: (isCleared: Boolean) -> Unit) {
   if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
     val profile = ProfileStore.getInstance().getOrCreateProfile(name)
-    profile.webStorage.deleteAllData()
-    profile.cookieManager.removeAllCookies { done() }
-    return
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+      WebStorageCompat.deleteBrowsingData(profile.webStorage) { done(true) }
+    } else {
+      profile.webStorage.deleteAllData()
+      profile.cookieManager.removeAllCookies(null)
+      done(false)
+    }
+  } else {
+    done(false)
   }
-  done()
 }
 
 fun installWebProxyBridge(
@@ -102,10 +129,11 @@ fun installWebProxyBridge(
   }
   val isBinary = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
   val rules = setOf(origin)
+  // Also into frames of another origin, e.g. sandboxed with scripts
   val handler: ScriptHandler = WebViewCompat.addDocumentStartJavaScript(
     webView,
     script(if (isBinary) "binary" else "base64"),
-    rules
+    setOf("*")
   )
   WebViewCompat.addWebMessageListener(webView, name, rules) { _, message, _, isMainFrame, reply ->
     when (message.type) {

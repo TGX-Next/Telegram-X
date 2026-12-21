@@ -151,7 +151,6 @@ abstract class BuildLibvpxTask : BuildNativeLibraryTask() {
           "--prefix=${output.toPosixPath()}",
           "--target=${libvpxTarget}",
           *extraParams.toTypedArray(),
-          "--as=auto",
           "--disable-docs",
           "--enable-pic",
           "--enable-static",

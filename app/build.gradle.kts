@@ -37,7 +37,6 @@ if (!hasFirebaseMessaging && customGoogleServices != null) {
 val globalAbiFilters = tgxConfig.abiFilters.get()
 val appliedNdkVersion = config.build.primaryNdkVersion
 val ndkMinSdkVersion = appliedNdkVersion.ndkVersionToMinSdk()
-
 val validateGitSetupTask = tasks.register<ValidateGitSetupTask>("validateGitSetup") {
   group = "Setup"
   description = "Ensures git modules and LFS objects are fetched correctly"
@@ -604,6 +603,8 @@ android {
     }.get()
     buildConfigString("FFMPEG_COMMIT", ffmpegGit.commitHashShort)
     buildConfigString("FFMPEG_COMMIT_URL", ffmpegGit.commitUrl)
+    val ffmpegRelease = layout.projectDirectory.file("jni/third_party/ffmpeg/RELEASE").asFile
+    buildConfigString("FFMPEG_VERSION", requireFile(ffmpegRelease).readText().trim())
 
     // WebP version
 
@@ -612,6 +613,16 @@ android {
     }.get()
     buildConfigString("WEBP_COMMIT", webpGit.commitHashShort)
     buildConfigString("WEBP_COMMIT_URL", webpGit.commitUrl)
+    val webpDecoder = layout.projectDirectory.file("jni/third_party/webp/src/dec/vp8i_dec.h").asFile
+    val webpDecoderHeader = requireFile(webpDecoder).readText()
+    val webpVersion = listOf("MAJ", "MIN", "REV").joinToString(".") { part ->
+      Regex("^#define DEC_${part}_VERSION (\\d+)$", RegexOption.MULTILINE)
+        .find(webpDecoderHeader)
+        ?.groupValues
+        ?.get(1)
+        ?: fatal("WebP version not found!")
+    }
+    buildConfigString("WEBP_VERSION", webpVersion)
 
     // Set application version
 
@@ -650,6 +661,10 @@ android {
       create(variant.flavor) {
         dimension = "SDK"
         isDefault = sdkIndex == Sdk.LATEST
+
+        val firebaseInstallationIdEnabled = !config.useLegacyFcmToken
+        buildConfigBool("FIREBASE_INSTALLATION_ID_ENABLED", firebaseInstallationIdEnabled)
+        manifestPlaceholders["firebaseInstallationIdEnabled"] = firebaseInstallationIdEnabled
 
         val selectedMinSdk = maxOf(
           variant.minSdk,

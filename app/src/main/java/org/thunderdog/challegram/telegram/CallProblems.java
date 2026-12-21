@@ -80,7 +80,7 @@ public final class CallProblems {
   private static final SparseBooleanArray pendingRefreshes = new SparseBooleanArray();
   private static BaseThread refreshThread;
 
-  private static BaseThread refreshThread () {
+  static BaseThread refreshThread () {
     synchronized (pendingRefreshes) {
       if (refreshThread == null) {
         refreshThread = new BaseThread("CallProblems");
@@ -100,7 +100,12 @@ public final class CallProblems {
   }
 
   public static @Type int getOfSettings (Tdlib tdlib) {
-    switch (tdlib.notifications().getCallBlockStatus()) {
+    return getOfSettings(tdlib, tdlib.notifications().getCallBlockStatus());
+  }
+
+  public static @Type int getOfSettings (Tdlib tdlib,
+    @TdlibNotificationManager.Status int callBlockStatus) {
+    switch (callBlockStatus) {
       case TdlibNotificationManager.Status.MISSING_PERMISSION:
       case TdlibNotificationManager.Status.BLOCKED_ALL:
         return Type.NOTIFICATIONS_BLOCKED;

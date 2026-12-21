@@ -39,6 +39,7 @@ set(TGCALLS_LIB "tgcallsjni")
 
 add_library(${TGCALLS_LIB} SHARED
   tgvoip.cpp
+  vp9_encoder.cpp
 
   "${WEBRTC_DIR}/sdk/android/native_api/audio_device_module/audio_device_android.cc"
   "${WEBRTC_DIR}/sdk/android/native_api/base/init.cc"
@@ -172,10 +173,13 @@ target_compile_definitions(${TGCALLS_LIB} PUBLIC
 target_link_libraries(${TGCALLS_LIB}
   jni-utils
   tgcalls
+  vpx
+  yuv
 )
 
 target_link_libraries(${TGCALLS_LIB}
   log
+  jnigraphics
   GLESv2
   EGL
   android
