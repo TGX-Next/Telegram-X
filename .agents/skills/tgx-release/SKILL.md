@@ -22,7 +22,7 @@ the dedicated local bump commit and signed build.
    so the full notes fit in Telegram. For a maintenance-only build, describe
    the release accurately without inventing user-visible changes.
    Run `python3 scripts/release.py bump --notes /path/to/notes.txt` once to include
-   the notes in the bump commit. If the last distributed build exceeds the fork
+   the notes in the bump commit message. If the last distributed build exceeds the fork
    counter, also pass `--last-distributed N`.
 2. Immediately run `python3 scripts/release.py build` on the resulting commit.
    For a build retry or a request to compile the current version, start here.

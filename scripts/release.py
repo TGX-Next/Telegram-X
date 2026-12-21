@@ -18,8 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COUNTER = Path("version.tgx-next.properties")
 ARCHIVE = Path("builds")
-NOTES = Path("release-notes")
 MAX_NOTES_LENGTH = 750
+RELEASE_NOTES_HEADING = "Release notes:\n\n"
 REPO = "TGX-Next/Telegram-X"
 CHANNEL = "@tgxnext"
 
@@ -59,30 +59,20 @@ def bump(floor, notes=None):
   original = COUNTER.read_text()
   updated, count = re.subn(r"(?m)^version\.app=\d+$", f"version.app={number}", original)
   require(count == 1, "Expected one fork version.")
-  notes_path = NOTES / f"{number}.txt"
-  files = [str(COUNTER)]
+  command = ["git", "commit", "--only", "-m", f"Bump TGX-Next build to {number}",
+             "-m", f"Prepare the signed APK based on Telegram X build {upstream}."]
   if notes is not None:
-    require(not notes_path.exists(), f"Release notes already exist at {notes_path}.")
     notes = notes.read_text(encoding="utf-8").strip()
     require(notes, "Release notes must contain text.")
     check_notes_length(notes)
+    command.extend(["-m", RELEASE_NOTES_HEADING + notes])
   try:
-    if notes is not None:
-      notes_path.write_text(notes + "\n", encoding="utf-8")
-      subprocess.run(["git", "add", "--", str(notes_path)], check=True)
-      files.append(str(notes_path))
     COUNTER.write_text(updated)
-    subprocess.run(["git", "commit", "--only", "-m", f"Bump TGX-Next build to {number}",
-                    "-m", f"Prepare the signed APK based on Telegram X build {upstream}.",
-                    "--", *files], check=True)
+    subprocess.run([*command, "--", str(COUNTER)], check=True)
   except (OSError, subprocess.CalledProcessError):
     if run("git", "rev-parse", "HEAD") == commit:
       if COUNTER.read_text() == updated:
         COUNTER.write_text(original)
-      if notes is not None and notes_path.exists():
-        if str(notes_path) in files:
-          subprocess.run(["git", "restore", "--staged", "--", str(notes_path)], check=True)
-        notes_path.unlink()
     raise
   print(clean_head())
 
@@ -159,10 +149,19 @@ def check_notes_length(notes):
 
 
 def release_notes(commit, number):
-  path = str(NOTES / f"{number}.txt")
-  if not run("git", "ls-tree", "--name-only", commit, "--", path):
+  bump_commit = run("git", "log", "-1", "--first-parent", "--format=%H",
+                    commit, "--", str(COUNTER))
+  if not bump_commit:
     return ""
-  return run("git", "show", f"{commit}:{path}")
+  message = run("git", "show", "-s", "--format=%B", bump_commit)
+  _, separator, notes = message.partition("\n\n" + RELEASE_NOTES_HEADING)
+  if separator:
+    return notes.strip()
+  # Notes from builds predating the commit-message format remain in Git history.
+  legacy_path = f"release-notes/{number}.txt"
+  if run("git", "ls-tree", "--name-only", bump_commit, "--", legacy_path):
+    return run("git", "show", f"{bump_commit}:{legacy_path}")
+  return ""
 
 
 def verify_published_source(commit):

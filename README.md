@@ -158,8 +158,8 @@ The first command commits the counter locally. The second builds the signed
 The [release skill](.agents/skills/tgx-release/SKILL.md) runs both commands for a
 new version, including after a branch integration that increases the upstream number.
 To include a changelog when bumping manually, pass `--notes /path/to/notes.txt`
-with short UTF-8 notes written for users. The bump commits them under
-`release-notes/`. The publisher reads them from the archived commit and puts them
+with short UTF-8 notes written for users. The bump saves them in its commit message.
+The publisher reads the notes from the build's version bump and puts them
 in the Telegram caption with the APK. Keep them within the 750 UTF-16 unit limit.
 
 To publish, ensure the archived commit is on `origin/main` so the commit link
