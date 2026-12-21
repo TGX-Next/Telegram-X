@@ -152,6 +152,18 @@ opening a PR, or publishing submodule commits.
   state that no push occurred. If checks or decisions are missing, describe the work as
   partial, not validated.
 
+## Build after an upstream version increase
+
+<!-- @MadeByLLM("gpt-6.3-astra") -->
+
+After a validated branch merge has been committed on local main, compare `version.app`
+in `version.properties` at the initial base and the merge commit. Preserve the fork
+counter in `version.tgx-next.properties` during integration. If the upstream number
+increased, follow [tgx-release](../tgx-release/SKILL.md) once to commit the fork bump
+separately and build the signed APK locally. Skip this step for no-commit requests,
+already integrated sources, or unchanged/decreased numbers. Report both commit SHAs
+and any build failure. Publication and pushing require explicit requests.
+
 ## Reference documentation
 
 Consult as needed without copying tutorials into the skill:

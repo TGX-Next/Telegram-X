@@ -34,6 +34,10 @@ open class AppConfigurationPlugin : Plugin<Project> {
     val ext = project.extensions.create<AppConfigurationExtension>("tgxConfig")
 
     ext.config.set(project.providers.of(AppConfigurationSource::class) {
+      // @MadeByLLM("gpt-6.3-astra")
+      parameters.forkVersion.set(
+        project.isolated.rootProject.projectDirectory.file("version.tgx-next.properties")
+      )
       parameters.version.set(
         project.isolated.rootProject.projectDirectory.file("version.properties")
       )

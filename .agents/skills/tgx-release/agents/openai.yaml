@@ -1,0 +1,4 @@
+interface:
+  display_name: "TGX-Next Release"
+  short_description: "Build and publish signed TGX-Next APKs"
+  default_prompt: "Use $tgx-release to bump the TGX-Next build and assemble its signed APK locally."

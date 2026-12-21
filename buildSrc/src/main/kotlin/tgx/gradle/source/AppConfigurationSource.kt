@@ -23,6 +23,8 @@ private fun getOrDefault(properties: Properties, key: String, defaults: Properti
 abstract class AppConfigurationSource : ValueSource<ApplicationConfig, AppConfigurationSource.Params> {
   interface Params : ValueSourceParameters {
     val version: RegularFileProperty
+    // @MadeByLLM("gpt-6.3-astra")
+    val forkVersion: RegularFileProperty
     val properties: RegularFileProperty
     val defaults: RegularFileProperty
   }
@@ -148,7 +150,8 @@ abstract class AppConfigurationSource : ValueSource<ApplicationConfig, AppConfig
         properties.getProperty("app.version", "0").toInt().takeIf { versionOverride ->
           versionOverride > 0
         } ?:
-        version.getOrThrow("version.app").toInt(),
+        // @MadeByLLM("gpt-6.3-astra")
+        loadProperties(parameters.forkVersion.get().asFile).getIntOrThrow("version.app"),
       build = BuildVersions(version),
       majorVersion =
         version.getOrThrow("version.major").toInt(),

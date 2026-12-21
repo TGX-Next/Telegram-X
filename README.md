@@ -135,6 +135,50 @@ credentials. [Obtain Telegram API credentials](https://core.telegram.org/api/obt
 For Firebase push notifications, set `google_services.file` to the `google-services.json` for
 your application ID. [Firebase setup for Android](https://firebase.google.com/docs/android/setup)
 
+<!-- @MadeByLLM("gpt-6.3-astra") -->
+
+Use Python 3.11+ from a clean local `main` checkout. Set the production `app.id`,
+`app.name` and `keystore.file` in `local.properties`. The latter points to the signing
+properties file. Keep credentials and keys outside Git. Disable experimental mode and
+remove any local `app.version` override.
+
+The fork tracks its build in [version.tgx-next.properties](version.tgx-next.properties).
+Each bump takes the higher of the previous fork number plus one and the integrated
+Telegram X number in `version.properties`. If an earlier distribution used a higher
+number than the fork counter, pass `--last-distributed N` to `bump`.
+
+```shell
+python3 scripts/release.py bump
+python3 scripts/release.py build
+```
+
+The first command commits the counter locally. The second builds the signed
+`latestRelease` ARM64 APK and archives it with its SHA-256 and metadata under
+`builds/<commit-sha>/`. Retry a failed build on the same commit with `build`.
+The [release skill](.agents/skills/tgx-release/SKILL.md) runs both commands for a
+new version, including after a branch integration that increases the upstream number.
+To include a changelog when bumping manually, pass `--notes /path/to/notes.txt`
+with short UTF-8 notes written for users. The bump commits them under
+`release-notes/`. The publisher reads them from the archived commit and puts them
+in the Telegram caption with the APK. Keep them within the 750 UTF-16 unit limit.
+
+To publish, ensure the archived commit is on `origin/main` so the commit link
+in the post works. Give the bot permission to post in
+`@tgxnext` and set `TGX_RELEASE_BOT_TOKEN` in the environment. Telethon uses the
+Telegram API credentials from `local.properties` and an in-memory MTProto bot session.
+Install Telethon in a virtual environment or use [uv](https://docs.astral.sh/uv/).
+
+```shell
+# When HEAD is the archived bump commit
+uv run --with telethon==1.45.0 python scripts/release.py publish "$(git rev-parse HEAD)"
+```
+
+The publisher posts the APK as a document with the changelog and SHA-256 in its
+caption. Keep the archive and retry from the same machine to resume interrupted
+uploads. If Telegram delivery is uncertain,
+check the channel and append `--message-id ID` for an existing post or
+`--retry-telegram` after confirming the post is absent.
+
 ## Contributing
 
 Bug reports and patches for TGX-Next are welcome. Use the [issue template](docs/ISSUE_TEMPLATE.md)

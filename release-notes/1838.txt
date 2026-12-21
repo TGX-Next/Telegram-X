@@ -1,0 +1,5 @@
+• Formatted messages now display tables, lists, and math formulas, with clearer previews in the chat list.
+• Sign in with a Telegram passkey and manage your passkeys in Privacy and Security.
+• Navigate forum topics from the chat and forward messages directly to a topic.
+• PDFs you send now show a thumbnail, making documents easier to identify.
+• Jumping to the newest message no longer causes the chat to flicker.
