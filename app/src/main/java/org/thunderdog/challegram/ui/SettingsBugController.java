@@ -809,10 +809,6 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
           if (testerLevel >= Tdlib.TesterLevel.DEVELOPER) {
             items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
             items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_secret_attest, 0, "Test attest", false));
-            if (tdlib.isAuthorized()) {
-              items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-              items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_secret_sendAllChangeLogs, 0, "Send all change logs", false));
-            }
           }
 
           if (testerLevel >= Tdlib.TesterLevel.CREATOR) {
@@ -1461,8 +1457,6 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
       }
     } else if (viewId == R.id.btn_secret_dropSavedScrollPositions) {
       Settings.instance().removeScrollPositions(tdlib.accountId(), null);
-    } else if (viewId == R.id.btn_secret_sendAllChangeLogs) {
-      tdlib.checkChangeLogs(false, true);
     } else if (viewId == R.id.btn_secret_readAllChats) {
       showConfirm(Lang.getString(R.string.ReadAllChatsInfo), null, () ->
         tdlib.readAllChats(ChatPosition.CHAT_LIST_MAIN, readCount ->

@@ -157,8 +157,6 @@ public class Config {
 
   public static final boolean USE_SCALED_ROUNDINGS = false;
 
-  public static final boolean TEST_CHANGELOG = false;
-
   public static final boolean SERVICES_ENABLED = true; // !BuildConfig.DEBUG;
 
   public static final boolean GCM_ENABLED = true;

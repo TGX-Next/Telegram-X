@@ -175,12 +175,9 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       currentTdlib.awaitConnection(() -> {
         long pushId = Settings.instance().newPushId();
         TDLib.Tag.notifications(pushId, currentTdlib.id(), "Syncing other accounts, since user launched the app.");
-        AtomicBoolean sentChangeLogs = new AtomicBoolean(currentTdlib.checkChangeLogs(false, false));
-        TdlibManager.instance().sync(pushId, TdlibAccount.NO_ID, null, false, false, 3, tdlib -> {
-          if (tdlib.checkChangeLogs(sentChangeLogs.get(), false))
-            sentChangeLogs.set(true);
-          LottieCache.instance().gc();
-        });
+        // @MadeByLLM("gpt-6.2-sol")
+        TdlibManager.instance().sync(pushId, TdlibAccount.NO_ID, null, false, false, 3,
+          tdlib -> LottieCache.instance().gc());
       });
     }
   }

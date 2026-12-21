@@ -90,7 +90,6 @@ import org.thunderdog.challegram.unsorted.AppContext;
 import org.thunderdog.challegram.unsorted.DeviceTokenRetrieverInstance;
 import org.thunderdog.challegram.unsorted.Passcode;
 import org.thunderdog.challegram.unsorted.Settings;
-import org.thunderdog.challegram.util.ChangeLogList;
 import org.thunderdog.challegram.util.DrawableProvider;
 import org.thunderdog.challegram.util.LocalNetwork;
 import org.thunderdog.challegram.util.UserProvider;
@@ -763,7 +762,6 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private static final String JOB_ID_NOTIFICATION = "notification";
   private static final String JOB_ID_CLEAN_UP = "unauth";
   private static final String JOB_ID_SIGN_OUT = "signOut";
-  private static final String JOB_ID_CHANGE_LOG = "change_log";
   private static final String JOB_ID_RUNNABLE = "runnable";
   private static final String JOB_ID_EXECUTE = "execute";
   private static final String JOB_ID_SYNC = "sync";
@@ -1469,9 +1467,6 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         context().onUpdateAccountProfile(id(), myUser, true);
       }
     }
-    if (newStatus == Status.UNAUTHORIZED)
-      checkChangeLogs(false, false);
-
     if (newStatus == Status.READY && stressTest > 0) {
       clientHolder().sendClose();
     }
@@ -1552,57 +1547,6 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         Td.assertAuthorizationState_ba756b5f();
         throw Td.unsupported(state);
     }
-  }
-
-  public boolean checkChangeLogs (boolean alreadySent, boolean test) {
-    final int status = authorizationStatus();
-    if (status != Status.READY && status != Status.UNAUTHORIZED) {
-      return false;
-    }
-    final String key = accountId + "_app_version";
-    if (status == Status.UNAUTHORIZED || alreadySent) {
-      Settings.instance().putInt(key, BuildConfig.ORIGINAL_VERSION_CODE);
-      return alreadySent;
-    }
-    int prevVersion = test || Config.TEST_CHANGELOG ? 0 : Settings.instance().getInt(key, 0);
-    if (prevVersion != BuildConfig.ORIGINAL_VERSION_CODE) {
-      List<TdApi.InputMessageContent> updates = new ArrayList<>();
-      List<TdApi.Function<?>> functions = new ArrayList<>();
-      ChangeLogList.collectChangeLogs(prevVersion, functions, updates, test);
-      if (!updates.isEmpty()) {
-        incrementJobReferenceCount(JOB_ID_CHANGE_LOG); // starting task
-        functions.add(new TdApi.CreatePrivateChat(TdConstants.TELEGRAM_ACCOUNT_ID, false));
-        if (options.telegramServiceNotificationsChatId != 0 && options.telegramServiceNotificationsChatId != TdConstants.TELEGRAM_ACCOUNT_ID) {
-          functions.add(new TdApi.GetChat(options.telegramServiceNotificationsChatId));
-        }
-        AtomicInteger remainingFunctions = new AtomicInteger(functions.size());
-        Client.ResultHandler handler = object -> {
-          if (object.getConstructor() == TdApi.Error.CONSTRUCTOR) {
-            Log.e("Received error while posting change log: %s", TD.toErrorString(object));
-          }
-          if (remainingFunctions.decrementAndGet() == 0) {
-            AtomicInteger remainingUpdates = new AtomicInteger(updates.size());
-            long chatId = serviceNotificationsChatId();
-            Client.ResultHandler localMessageHandler = message -> {
-              if (message.getConstructor() == TdApi.Error.CONSTRUCTOR) {
-                Log.e("Received error while sending change log: %s", TD.toErrorString(object));
-              }
-              if (remainingUpdates.decrementAndGet() == 0) {
-                decrementJobReferenceCount(JOB_ID_CHANGE_LOG); // ending task
-              }
-            };
-            for (TdApi.InputMessageContent content : updates) {
-              client().send(new TdApi.AddLocalMessage(chatId, new TdApi.MessageSenderUser(TdConstants.TELEGRAM_ACCOUNT_ID) /*TODO: @tgx_android?*/, null, true, content), localMessageHandler);
-            }
-          }
-        };
-        for (TdApi.Function<?> function : functions) {
-          client().send(function, handler);
-        }
-      }
-      Settings.instance().putInt(key, BuildConfig.ORIGINAL_VERSION_CODE);
-    }
-    return true;
   }
 
   // Startup
@@ -4417,10 +4361,6 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public boolean isServiceNotificationsChat (long chatId) {
     return (options.telegramServiceNotificationsChatId != 0 && options.telegramServiceNotificationsChatId == chatId) || (chatId == ChatId.fromUserId(TdConstants.TELEGRAM_ACCOUNT_ID));
-  }
-
-  public long serviceNotificationsChatId () {
-    return options.telegramServiceNotificationsChatId != 0 ? options.telegramServiceNotificationsChatId : ChatId.fromUserId(TdConstants.TELEGRAM_ACCOUNT_ID);
   }
 
   public boolean isBotFatherChat (long chatId) {

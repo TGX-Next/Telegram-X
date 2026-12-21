@@ -14750,7 +14750,6 @@ HSPLorg/thunderdog/challegram/telegram/Tdlib;->chatUsernames(J)Lorg/drinkless/td
 HSPLorg/thunderdog/challegram/telegram/Tdlib;->chatUsernames(Lorg/drinkless/tdlib/TdApi$Chat;)Lorg/drinkless/tdlib/TdApi$Usernames;
 HSPLorg/thunderdog/challegram/telegram/Tdlib;->chatVerified(Lorg/drinkless/tdlib/TdApi$Chat;)Z
 HSPLorg/thunderdog/challegram/telegram/Tdlib;->chats([J)Ljava/util/List;
-HSPLorg/thunderdog/challegram/telegram/Tdlib;->checkChangeLogs(ZZ)Z
 HSPLorg/thunderdog/challegram/telegram/Tdlib;->checkConnectionParams(Lorg/drinkless/tdlib/Client;Z)V
 HSPLorg/thunderdog/challegram/telegram/Tdlib;->checkDeadlocks(Ljava/lang/Runnable;)V
 HSPLorg/thunderdog/challegram/telegram/Tdlib;->checkDeviceToken()V
@@ -18979,8 +18978,6 @@ Lorg/thunderdog/challegram/util/CancellableResultHandler;
 HSPLorg/thunderdog/challegram/util/CancellableResultHandler;-><init>()V
 PLorg/thunderdog/challegram/util/CancellableResultHandler;->cancel()V
 HSPLorg/thunderdog/challegram/util/CancellableResultHandler;->onResult(Lorg/drinkless/tdlib/TdApi$Object;)V
-PLorg/thunderdog/challegram/util/ChangeLogList;->checkVersion(IIZ)Z
-PLorg/thunderdog/challegram/util/ChangeLogList;->collectChangeLogs(ILjava/util/List;Ljava/util/List;Z)V
 Lorg/thunderdog/challegram/util/CharacterStyleFilter;
 HSPLorg/thunderdog/challegram/util/CharacterStyleFilter;-><init>(Z)V
 Lorg/thunderdog/challegram/util/ColorChangeAcceptorDelegate;
