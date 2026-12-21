@@ -12,6 +12,8 @@
  */
 package org.thunderdog.challegram.util;
 
+import android.text.TextUtils;
+
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
@@ -229,12 +231,21 @@ public class AppUpdater implements
           final long bytesToDownload = totalBytesToDownload() - bytesDownloaded();
           final String displayVersion = displayVersion();
           final String commit = commit();
+          // @MadeByLLM("gpt-6.3-astra")
+          CharSequence prompt = Lang.getMarkdownString(c,
+            !StringUtils.isEmpty(displayVersion) ?
+              R.string.AppUpdateAvailableVersionPrompt : R.string.AppUpdateAvailablePrompt,
+            (target, argStart, argEnd, argIndex, needFakeBold) -> argIndex != 1 ?
+              Lang.boldCreator().onCreateSpan(target, argStart, argEnd, argIndex, needFakeBold) : null,
+            Strings.buildSize(bytesToDownload), displayVersion
+          );
+          String notes = telegramChannelFile.releaseNotes;
+          if (notes != null) {
+            prompt = TextUtils.concat(prompt, "\n\n",
+              Lang.getMarkdownString(c, R.string.AppUpdateWhatsNew), "\n", notes);
+          }
           ViewController.Options.Builder b = new ViewController.Options.Builder()
-            .info(Lang.getMarkdownString(c,
-              !StringUtils.isEmpty(displayVersion) ? R.string.AppUpdateAvailableVersionPrompt : R.string.AppUpdateAvailablePrompt,
-              (target, argStart, argEnd, argIndex, needFakeBold) -> argIndex != 1 ? Lang.boldCreator().onCreateSpan(target, argStart, argEnd, argIndex, needFakeBold) : null,
-              Strings.buildSize(bytesToDownload), displayVersion
-            ))
+            .info(prompt)
             .item(new ViewController.OptionItem(R.id.btn_update, Lang.getString(R.string.DownloadUpdate), ViewController.OptionColor.BLUE, R.drawable.baseline_system_update_24));
           final String changesUrl = commit != null && !BuildConfig.COMMIT.equals(commit) ? BuildConfig.REMOTE_URL + "/compare/" + BuildConfig.COMMIT + "..." + commit : null;
           if (changesUrl != null) {

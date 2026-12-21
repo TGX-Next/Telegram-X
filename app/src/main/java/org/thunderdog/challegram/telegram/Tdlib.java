@@ -11537,13 +11537,38 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     public final TdApi.Document document;
     public final int buildNo;
     public final String version, commit;
+    // @MadeByLLM("gpt-6.3-astra")
+    public final @Nullable String releaseNotes;
 
     public UpdateFileInfo (TdApi.Document document, int buildNo, String version, String commit) {
+      this(document, buildNo, version, commit, null);
+    }
+
+    private UpdateFileInfo (TdApi.Document document, int buildNo, String version,
+                            String commit, @Nullable String releaseNotes) {
       this.document = document;
       this.buildNo = buildNo;
       this.version = version;
       this.commit = commit;
+      this.releaseNotes = releaseNotes;
     }
+  }
+
+  // @MadeByLLM("gpt-6.3-astra")
+  @Nullable
+  static String parseUpdateNotes (@Nullable String caption) {
+    if (caption == null) {
+      return null;
+    }
+    Pattern section = Pattern.compile(
+      "(?im)^what['’]s new:?\\h*\\R([\\s\\S]*?)(?=^SHA-256:|^#apk\\b|\\z)"
+    );
+    Matcher matcher = section.matcher(caption);
+    if (matcher.find()) {
+      String notes = matcher.group(1).trim();
+      return notes.isEmpty() ? null : notes;
+    }
+    return null;
   }
 
   // @MadeByLLM("gpt-6")
@@ -11580,7 +11605,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         }
       }
     }
-    return ok ? new UpdateFileInfo(document, buildNo, version, commit) : null;
+    return ok ? new UpdateFileInfo(document, buildNo, version, commit,
+      parseUpdateNotes(caption != null ? caption.text : null)) : null;
   }
 
   // @MadeByLLM("gpt-6")

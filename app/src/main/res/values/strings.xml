@@ -5147,6 +5147,8 @@
   <string name="CheckingForUpdates">Checking for updates…</string>
   <string name="DownloadUpdateSize">Download update (%1$s)</string>
   <string name="DownloadUpdate">Download update</string>
+  <!-- @MadeByLLM("gpt-6.3-astra") -->
+  <string name="AppUpdateWhatsNew">**What\'s new**</string>
   <string name="UpdateSourceChanges">View source code changes</string>
   <string name="AppUpdateAvailablePrompt">A new **Telegram X** update is available. Would you like to download? (%1$s)</string>
   <string name="AppUpdateAvailableVersionPrompt">A new **Telegram X** `%2$s` update is available. Would you like to download? (%1$s)</string>
