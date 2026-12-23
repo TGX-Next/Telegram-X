@@ -171,18 +171,62 @@ def verify_published_source(commit):
   require(result.returncode == 0, "The archived commit must be on origin/main.")
 
 
-def telegram_caption(data, notes):
+# @MadeByLLM("gpt-6")
+def previous_release(commit):
+  published = []
+  for path in ARCHIVE.glob("*/release.json"):
+    release = json.loads(path.read_text())
+    previous = release["commit"]
+    if release.get("message_id") and previous != commit:
+      require(previous == path.parent.name and re.fullmatch("[0-9a-f]{40}", previous),
+              "Invalid archived release commit.")
+      published.append((release["message_id"], release["build"], previous))
+  if published:
+    _, number, previous = max(published)
+    return number, previous
+
+  # Archives may be local to another machine. Use the previous fork version in that case.
+  bumps = run("git", "log", "-2", "--first-parent", "--format=%H",
+              commit, "--", str(COUNTER)).splitlines()
+  if len(bumps) == 2:
+    previous = bumps[1]
+    counter = run("git", "show", f"{previous}:{COUNTER}")
+    number = int(re.search(r"(?m)^version\.app=(\d+)$", counter).group(1))
+    return number, previous
+  return None
+
+
+def telegram_caption(data, notes, previous):
   check_notes_length(notes)
   repository = f"https://github.com/{REPO}"
   commit = escape(data["commit"])
-  lines = [
-    f"<b>Version</b>: <code>{escape(data['version'])}</code>",
-    f'<b>Commit</b>: <a href="{repository}/commit/{commit}">{commit}</a>',
-  ]
+  lines = [f"<b>Version</b>: <code>{escape(data['version'])}</code>"]
+  if previous:
+    number, base = previous
+    lines.append(f'<b>Changes from {number}:</b> <a href="{repository}/compare/{base}...{commit}">'
+                 f'{base[:8]}...{commit[:8]}</a>')
+  else:
+    lines.append(f'<b>Commit</b>: <a href="{repository}/commit/{commit}">{commit[:8]}</a>')
+  lines.append("<b>Supports</b>: Android 13+ (64-bit devices)")
   if notes:
     lines.extend(("", "<b>What's new</b>", escape(notes)))
-  lines.extend(("", f"<b>SHA-256</b>: <code>{escape(data['sha256'])}</code>", "#apk"))
+  lines.extend(("", "#apk"))
   return "\n".join(lines)
+
+
+# @MadeByLLM("gpt-6")
+def message_has_release_commit(message, commit):
+  # Old captions display the commit; new ones carry it in the link entity.
+  if commit in message.raw_text:
+    return True
+  repository = f"https://github.com/{REPO}"
+  for entity in message.entities or ():
+    url = getattr(entity, "url", "")
+    if url == f"{repository}/commit/{commit}" or (
+      url.startswith(f"{repository}/compare/") and url.endswith(f"...{commit}")
+    ):
+      return True
+  return False
 
 
 async def publish(commit, retry, message_id):
@@ -202,8 +246,9 @@ async def publish(commit, retry, message_id):
   else:
     require(not (retry or message_id), "No uncertain Telegram send to resolve.")
   if message_id is None:
-    caption = telegram_caption(data, release_notes(data["commit"], data["build"]))
     verify_published_source(data["commit"])
+    previous = previous_release(data["commit"])
+    caption = telegram_caption(data, release_notes(data["commit"], data["build"]), previous)
   local = properties(Path("local.properties"))
   client = TelegramClient(
     MemorySession(), int(local["telegram.api_id"]), local["telegram.api_hash"]
@@ -218,7 +263,8 @@ async def publish(commit, retry, message_id):
     if message_id is not None:
       message = await client.get_messages(channel, ids=message_id)
       require(message and message.file and message.file.name == apk.name
-              and data["commit"] in message.raw_text, "Post does not match this build.")
+              and message_has_release_commit(message, data["commit"]),
+              "Post does not match this build.")
     else:
       uploaded = await client.upload_file(str(apk), file_name=apk.name)
       data["sending"] = True

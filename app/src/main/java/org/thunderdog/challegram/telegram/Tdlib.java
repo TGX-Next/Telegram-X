@@ -11601,7 +11601,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     }
     //noinspection UnsafeOptInUsageError
     if (!Td.isEmpty(caption)) {
-      Pattern pattern = Pattern.compile("(?<=Commit:)\\s*([a-zA-Z0-9]+)", Pattern.CASE_INSENSITIVE);
+      // @MadeByLLM("gpt-6")
+      Pattern pattern = Pattern.compile(
+        "(?:Commit:\\h*|^Changes from \\d+:\\h*[0-9a-f]{7,40}\\.\\.\\.)([0-9a-f]{7,40})",
+        Pattern.CASE_INSENSITIVE | Pattern.MULTILINE
+      );
       Matcher matcher = pattern.matcher(caption.text);
       if (matcher.find()) {
         commit = matcher.group(1);

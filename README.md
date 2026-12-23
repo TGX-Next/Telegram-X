@@ -173,9 +173,13 @@ Install Telethon in a virtual environment or use [uv](https://docs.astral.sh/uv/
 uv run --with telethon==1.45.0 python scripts/release.py publish "$(git rev-parse HEAD)"
 ```
 
-The publisher posts the APK as a document with the changelog and SHA-256 in its
-caption. Keep the archive and retry from the same machine to resume interrupted
-uploads. If Telegram delivery is uncertain,
+The publisher posts the APK as a document with its version, Android compatibility,
+changelog, and a `Changes from` link showing the two abbreviated commits. It compares
+with the last published build recorded in the local archive. If no previous publication
+is recorded, it compares with the previous fork version in Git history, when available.
+The SHA-256 is available in the local archive.
+Keep the archive and retry from the same machine to resume interrupted uploads.
+If Telegram delivery is uncertain,
 check the channel and append `--message-id ID` for an existing post or
 `--retry-telegram` after confirming the post is absent.
 
